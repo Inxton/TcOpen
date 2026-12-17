@@ -422,13 +422,53 @@ Required controller configuration (topic *Controller*, type *Control Station*): 
 
 `StartAtMain` is done when the program runs (`CycleOn`), not when the program pointer has moved (`PpMoved`) as in `TcoOmnicore_v_1_x_x`.
 
-`StartMotors()` does not need write access. It pulses `MotorOn` only when the safety circuit is closed (`SafetyOk`) and the controller is not in guard stop (`ResetState`). A guard stop can be left only by a safety reset, not by the PLC.
+`StartMotors()` does not need write access. It pulses `MotorOn` only when the safety circuit is closed (`SafetyOk`).
 
 `StartMotorsAndProgram()` resets the error and the emergency stop, takes write access, switches the motors on, sends the start pulse and releases write access. `MotorOnAndStart` is not used.
 
 The stop tasks (`StopProgram`, `StopMovements`, `StopMovementsAndProgram`, `StopMotors`) do not need write access. When a stop task starts, it resets the start commands and a write access request left by an interrupted start. Every stop task resets its stop commands when it is done, aborted or restored.
 
 The controller gives no feedback for a rejected command except an event log entry. Each waiting step therefore reports what it is waiting for; set `Config.ErrorTime` to let a task end with an error instead of waiting.
+
+### A stop always wins
+
+A start task (`StartAtMain`, `StartProgram`, `StartMotors`, `StartMotorsAndProgram`, `StartMotorsProgramAndMovements`) still running when a stop begins is aborted (not failed), and no start task starts while a stop task is busy, `StopMovementsWhen` holds its condition or the discard of a movement runs. `StartMovements` is the exception: it sets no start command, and a movement interrupted by a stop stays active in the robot, so the task stays busy and the movement completes once the motors and the program run again. A new `StartMovements` does not start during a stop.
+
+### Stopping the movement on a condition - `StopMovementsWhen`
+
+```csharp
+_robot3.StopMovementsWhen(inCondition := NOT _doorClosed, inStopType := eTcoRoboticsStopType.Quick);
+_robot3.StopMovementsWhenWithMessage(inCondition := _robot3.CheckZoneViolation(2), inStopType := eTcoRoboticsStopType.Soft,
+                                     inMessage := '<#Robot in the zone of the press#>', inLevel := TcoCore.eMessageCategory.Warning);
+```
+
+`StopMovementsWhen` raises an info message; `StopMovementsWhenWithMessage` raises the message of the application with the given category (two methods, because TwinCAT does not allow leaving out the inputs of a method).
+
+Call it in every cycle, unconditionally. While the condition is `TRUE` the component sends `QuickStop` or `SoftStop` without a task; with several calls in one cycle a quick stop wins over a soft one. Called before the component it acts in the same cycle, called behind it the next call of the component sends the stop. The stop is added to the frame and is not written into `Control`; `Status.QuickStopSent` and `Status.SoftStopSent` show what the last frame carried and `IsStopMovementsRequested()` tells that the stop is requested. While the condition holds, the start tasks are blocked as during a stop task. The end of the condition starts nothing: the application starts the program and the movement again. The method confirms nothing and has no timeout - read `Status.State.MoveInactive`, or use `StopMovements()` when the stop has to be confirmed. It is not a safety function.
+
+### Zones
+
+The robot reports the zones it is **not** in (`Status.State.ZoneFree[0..31]`, input bytes 44..47) and the PLC sends the permission to enter each zone (`Control.ZoneEntryAllowed[0..31]`, output bytes 44..47). A robot that does not communicate reads as being in every zone.
+
+- `SetZoneEntryAllowed(inZone, inAllowed)` writes the permission; call it every cycle with the conditions of the zone. The value stays as written until the next call; `Restore` and `ResetAllOutputs` do not change it. Returns `FALSE` for a zone outside 0..31.
+- `CheckZoneViolation(inZone)` returns `TRUE` and raises a warning while the robot is in a zone that is not allowed. The reaction is up to the application (for example `StopMovementsWhen`).
+
+Both are process interlocks for the robot program, not safety functions.
+
+The service view shows the zones on the **Zones** tab: one row per zone with the lamps *Entry allowed* (what the PLC sends), *Free* (what the robot reports) and *Violation*. The tab is display only. The view computes the violation itself for every zone (not free and not allowed), so it is shown also when the application does not call `CheckZoneViolation`; each violated zone is also listed in a red badge above the component. The two arrays are hidden from the generic status and control panels (`RenderIgnore`).
+
+### Change of the master mode - `ResetProgramPointerOnModeChange`, `DiscardMovement`
+
+```csharp
+_robot3.ResetProgramPointerOnModeChange(_masterMode);   // every cycle, before the call of the component
+_robot3(inoData := GVL.Robot3);
+```
+
+The method writes the mode into `Control.MasterMode`. When the mode changes while a movement is unfinished, the discard movement task starts: it aborts the movement task, stops the movement (quick stop) and the program, waits until no stop is active, and starts the program from main (error and emergency stop reset, write access, motors on, `StartAtMain` pulse repeated every second until `CycleOn`, release of write access). The robot therefore never finishes the movement of the previous mode. A movement is unfinished from the start of a movement task until a movement completes or the program is started from main (`IsMovementUnfinished()`); aborting, failing or restoring the movement task does not end it. The method returns the state of the task - wait while it is `Busy`. `DiscardMovement()` starts the same task whatever the mode. It is not a safety function.
+
+### `ResetAllOutputs`
+
+Clears every command in `Control` (system commands, tool signals, `MasterMode`, `Zone`, `InPosition`, movement parameters, coordinates) and sets `ActionNo` to 255, the idle value of the movement handshake. `ZoneEntryAllowed` is left untouched. The task does not start while a start, a movement, a stop or the discard of a movement is running.
 
 ### Differences against `TcoOmnicore_v_1_x_x` (RobotWare 7)
 
@@ -438,11 +478,14 @@ The controller gives no feedback for a rejected command except an event log entr
 | robot -> PLC | 1.4 | `SystemInputBusy` | `WriteAccessAvailable` (do_WriteAccessAvailable) |
 | robot -> PLC | 1.7 | `BatteryLow` | `WriteAccess` (do_WriteAccess) |
 | robot -> PLC | 2.0 | `InArea_1` | `RemoteAccess` (do_RemoteAccess) |
-| robot -> PLC | 2.1 | `InArea_2` | `ResetState` (do_ResetState) |
-| robot -> PLC | 2.2 | `InArea_3` | `InArea_1` |
-| robot -> PLC | 2.3 | `InArea_4` | `InArea_2` |
+| robot -> PLC | 2.1..2.3 | `InArea_2`..`InArea_4` | reserved, not decoded |
+| robot -> PLC | 44..47 | `EventId` | `ZoneFree[0..31]` |
+| robot -> PLC | 48..51 | - | `EventId` |
+| PLC -> robot | 44..47 | - | `ZoneEntryAllowed[0..31]` |
 
-`LoadProg`, `SystemInputBusy`, `BatteryLow`, `InArea_3` and `InArea_4` do not exist in the RobotWare 8.2 structures.
+`LoadProg`, `SystemInputBusy`, `BatteryLow` and `InArea_1`..`InArea_4` do not exist in the RobotWare 8.2 structures; the zones are reported in `ZoneFree`.
+
+> **Breaking change of the process image:** earlier builds of `TcoAbbRW_v_8_2_x` read `EventId` from bytes 44..47 and decoded `ResetState`, `InArea_1` and `InArea_2` in byte 2. `EventId` is now read from bytes 48..51 and the three signals are removed. The signal mapping in the robot controller must match this layout.
 
 ### Process image - PLC -> robot (`Out.Outputs`, `TcoAbbRW_Control_v_8_2_x`)
 
@@ -466,6 +509,7 @@ The controller gives no feedback for a rejected command except an event log entr
 | 16..19 | UserSpecSpeed2 | DINT, little endian |
 | 20..31 | Coordinates X, Y, Z | DINT, little endian, (value + 10000.0) * 10000.0 |
 | 32..43 | Coordinates Rx, Ry, Rz | DINT, little endian, (value + 360.0) * 10000.0 |
+| 44..47 | ZoneEntryAllowed[0..31] | one bit per zone, zone = bit number, byte 44 first |
 
 ### Process image - robot -> PLC (`In.Inputs`, `TcoAbbRW_State_v_8_2_x`)
 
@@ -473,7 +517,7 @@ The controller gives no feedback for a rejected command except an event log entr
 |---|---|---|---|---|---|---|---|---|
 | 0 | AutoOn | CycleOn | EmgStop | Error | MoveActive | MoveInactive | MotorOff | MotorOn |
 | 1 | MotorOffState | MotorOnState | ProgExecError | SafetyOk | WriteAccessAvailable | PpMoved | MotionSupervision | WriteAccess |
-| 2 | RemoteAccess | ResetState | InArea_1 | InArea_2 | InPosition_1 | InPosition_2 | InPosition_3 | InPosition_4 |
+| 2 | RemoteAccess | reserved | reserved | reserved | InPosition_1 | InPosition_2 | InPosition_3 | InPosition_4 |
 | 3 | Tool_1_Retract | Tool_1_Extend | Tool_2_Retract | Tool_2_Extend | Tool_3_Retract | Tool_3_Extend | Tool_4_Retract | Tool_4_Extend |
 | 4 | AutoStop_1 | AutoStop_2 | EmergencyStop_1 | EmergencyStop_2 | GeneralStop_1 | GeneralStop_2 | Enable_1 | Enable_2 |
 
@@ -490,4 +534,5 @@ The controller gives no feedback for a rejected command except an event log entr
 | 16..19 | UserSpecSpeed2 | DINT, little endian |
 | 20..31 | Coordinates X, Y, Z | DINT, little endian, value / 10000.0 - 10000.0 |
 | 32..43 | Coordinates Rx, Ry, Rz | DINT, little endian, value / 10000.0 - 360.0 |
-| 44..47 | EventId | UDINT, little endian |
+| 44..47 | ZoneFree[0..31] | one bit per zone, zone = bit number, byte 44 first, 1 = the robot is not in the zone |
+| 48..51 | EventId | UDINT, little endian |

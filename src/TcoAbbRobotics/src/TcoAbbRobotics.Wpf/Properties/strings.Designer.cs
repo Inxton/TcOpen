@@ -122,5 +122,68 @@ namespace TcOpen.Inxton.TcoAbbRobotics.Wpf.Properties {
                 return ResourceManager.GetString("SafetyOk", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Tasks.
+        /// </summary>
+        public static string Tasks {
+            get {
+                return ResourceManager.GetString("Tasks", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Zone.
+        /// </summary>
+        public static string Zone {
+            get {
+                return ResourceManager.GetString("Zone", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Entry allowed.
+        /// </summary>
+        public static string ZoneEntryAllowed {
+            get {
+                return ResourceManager.GetString("ZoneEntryAllowed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Free.
+        /// </summary>
+        public static string ZoneFree {
+            get {
+                return ResourceManager.GetString("ZoneFree", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Violation.
+        /// </summary>
+        public static string ZoneViolation {
+            get {
+                return ResourceManager.GetString("ZoneViolation", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Zones.
+        /// </summary>
+        public static string Zones {
+            get {
+                return ResourceManager.GetString("Zones", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Display only. The application writes the entry permissions. The zone signals are not a safety function.
+        /// </summary>
+        public static string ZonesNote {
+            get {
+                return ResourceManager.GetString("ZonesNote", resourceCulture);
+            }
+        }
     }
 }

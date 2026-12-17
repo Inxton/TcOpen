@@ -18,6 +18,27 @@ namespace TcoAbbRoboticsUnitTests.PlcExecutedTests
             sut._simWriteAccessTaken.Synchron = false;
             sut._simStartBlocked.Synchron = false;
             sut._stopType.Synchron = 0;
+            sut._simMovementBlocked.Synchron = false;
+            sut._stopWhenCondition.Synchron = false;
+            sut._stopWhenSecondCondition.Synchron = false;
+            sut._stopWhenSecondType.Synchron = 0;
+            sut._masterMode.Synchron = 0;
+            sut._zone.Synchron = 0;
+            sut._zoneAllowed.Synchron = false;
+            sut._moveParams.ActionNo.Synchron = 0;
+            for (var i = 0; i < 4; i++)
+            {
+                sut._zoneFreeBytes[i].Synchron = 0;
+            }
+            for (var i = 0; i < 32; i++)
+            {
+                sut._sut._control.ZoneEntryAllowed[i].Synchron = false;
+            }
+            // the component keeps these over Restore by design
+            sut._sut._movementIsUnfinished.Synchron = false;
+            sut._sut._discardRequested.Synchron = false;
+            sut._sut._masterMode.Synchron = 0;
+            sut._sut._control.MasterMode.Synchron = 0;
             sut._sut._config.ErrorTime.Synchron = TimeSpan.Zero;
             ResetRobotSide();
             sut.ExecuteProbeRun((int)eTcoAbbRWTests.Restore);
@@ -44,22 +65,18 @@ namespace TcoAbbRoboticsUnitTests.PlcExecutedTests
             s.MotionSupervision.Synchron = false;
             s.WriteAccess.Synchron = false;
             s.RemoteAccess.Synchron = false;
-            s.ResetState.Synchron = false;
-            s.InArea_1.Synchron = false;
-            s.InArea_2.Synchron = false;
             s.EventId.Synchron = 0;
             s.ActionNo.Synchron = 0;
         }
 
         /// <summary>
-        /// Robot in automatic mode, safety circuit closed, not in guard stop, remote access allowed, motors off, program stopped.
+        /// Robot in automatic mode, safety circuit closed, remote access allowed, motors off, program stopped.
         /// </summary>
         private void HealthyRobot()
         {
             var s = sut._sim;
             s.AutoOn.Synchron = true;
             s.SafetyOk.Synchron = true;
-            s.ResetState.Synchron = true;
             s.RemoteAccess.Synchron = true;
             sut._simulate.Synchron = true;
             sut.ExecuteProbeRun(2, (int)eTcoAbbRWTests.Run);
@@ -111,8 +128,6 @@ namespace TcoAbbRoboticsUnitTests.PlcExecutedTests
             s.WriteAccessAvailable.Synchron = true;
             s.WriteAccess.Synchron = true;
             s.RemoteAccess.Synchron = true;
-            s.ResetState.Synchron = true;
-            s.InArea_1.Synchron = true;
             sut._sut._control.WriteAccess.Synchron = true;
 
             sut.ExecuteProbeRun(2, (int)eTcoAbbRWTests.Run);
@@ -121,9 +136,6 @@ namespace TcoAbbRoboticsUnitTests.PlcExecutedTests
             Assert.IsTrue(state.WriteAccessAvailable.Synchron);
             Assert.IsTrue(state.WriteAccess.Synchron);
             Assert.IsTrue(state.RemoteAccess.Synchron);
-            Assert.IsTrue(state.ResetState.Synchron);
-            Assert.IsTrue(state.InArea_1.Synchron);
-            Assert.IsFalse(state.InArea_2.Synchron);
             Assert.IsTrue(WriteAccessOutput);
         }
 
@@ -142,18 +154,6 @@ namespace TcoAbbRoboticsUnitTests.PlcExecutedTests
             AssertNoStartCommandIsSet();
         }
 
-        [Test]
-        [Timeout(30000)]
-        public void StartMotorsDoesNotPulseMotorOnInGuardStop()
-        {
-            HealthyRobot();
-            sut._sim.ResetState.Synchron = false;
-
-            sut.ExecuteProbeRun(200, (int)eTcoAbbRWTests.StartMotors);
-
-            Assert.IsFalse(sut._taskDone.Synchron);
-            Assert.IsFalse(sut._motorOnSeen.Synchron);
-        }
 
         [Test]
         [Timeout(30000)]
@@ -398,6 +398,325 @@ namespace TcoAbbRoboticsUnitTests.PlcExecutedTests
             Assert.IsTrue(sut._taskDone.Synchron);
             Assert.IsTrue(sut._sut._status.State.CycleOn.Synchron);
             Assert.AreEqual(0, sut._startRejected.Synchron);
+        }
+
+        private const short SoftStop = 10;
+        private const short QuickStop = 20;
+
+        /// <summary>
+        /// Program running and a movement the robot never reports as finished: the movement task stays busy.
+        /// </summary>
+        private void HealthyRobotWithMovementRunning()
+        {
+            HealthyRobotWithProgramRunning();
+            sut._simMovementBlocked.Synchron = true;
+            sut._moveParams.ActionNo.Synchron = 5;
+            sut.ExecuteProbeRun(50, (int)eTcoAbbRWTests.StartMovements);
+            Assert.IsFalse(sut._taskDone.Synchron, "arrange: movement not finished");
+            Assert.IsFalse(sut._taskError.Synchron, "arrange: movement task without error");
+            Assert.IsTrue(sut._movementUnfinished.Synchron, "arrange: movement unfinished");
+        }
+
+        [Test]
+        [Timeout(10000)]
+        public void ZoneFreeAndEventIdAreMapped()
+        {
+            sut._zoneFreeBytes[0].Synchron = 0x05;
+            sut._zoneFreeBytes[1].Synchron = 0x00;
+            sut._zoneFreeBytes[2].Synchron = 0x00;
+            sut._zoneFreeBytes[3].Synchron = 0x80;
+            sut._sim.EventId.Synchron = 0x01020304;
+
+            sut.ExecuteProbeRun(2, (int)eTcoAbbRWTests.Run);
+
+            var state = sut._sut._status.State;
+            Assert.IsTrue(state.ZoneFree[0].Synchron);
+            Assert.IsFalse(state.ZoneFree[1].Synchron);
+            Assert.IsTrue(state.ZoneFree[2].Synchron);
+            Assert.IsFalse(state.ZoneFree[8].Synchron);
+            Assert.IsFalse(state.ZoneFree[30].Synchron);
+            Assert.IsTrue(state.ZoneFree[31].Synchron);
+            Assert.AreEqual(0x01020304u, state.EventId.Synchron);
+        }
+
+        [Test]
+        [Timeout(10000)]
+        public void ZoneEntryAllowedIsSentInBytes44To47()
+        {
+            sut._zone.Synchron = 1;
+            sut._zoneAllowed.Synchron = true;
+            sut.ExecuteProbeRun(2, (int)eTcoAbbRWTests.Zones);
+            Assert.IsTrue(sut._zoneSetResult.Synchron);
+
+            sut._zone.Synchron = 31;
+            sut.ExecuteProbeRun(2, (int)eTcoAbbRWTests.Zones);
+            Assert.IsTrue(sut._zoneSetResult.Synchron);
+
+            Assert.AreEqual(0x02, Out(44));
+            Assert.AreEqual(0x00, Out(45));
+            Assert.AreEqual(0x00, Out(46));
+            Assert.AreEqual(0x80, Out(47));
+        }
+
+        [Test]
+        [Timeout(10000)]
+        public void SetZoneEntryAllowedRejectsZoneOutOfRange()
+        {
+            sut._zoneAllowed.Synchron = true;
+
+            sut._zone.Synchron = 32;
+            sut.ExecuteProbeRun(2, (int)eTcoAbbRWTests.Zones);
+            Assert.IsFalse(sut._zoneSetResult.Synchron);
+            Assert.IsFalse(sut._zoneViolation.Synchron);
+
+            sut._zone.Synchron = -1;
+            sut.ExecuteProbeRun(2, (int)eTcoAbbRWTests.Zones);
+            Assert.IsFalse(sut._zoneSetResult.Synchron);
+            Assert.IsFalse(sut._zoneViolation.Synchron);
+
+            for (var i = 44; i <= 47; i++)
+            {
+                Assert.AreEqual(0x00, Out(i));
+            }
+        }
+
+        [Test]
+        [Timeout(10000)]
+        public void CheckZoneViolationIsTrueOnlyInZoneThatIsNotAllowed()
+        {
+            // the robot is in zone 3 (not free), zone 4 is free
+            sut._zoneFreeBytes[0].Synchron = 0x10;
+
+            sut._zone.Synchron = 3;
+            sut._zoneAllowed.Synchron = false;
+            sut.ExecuteProbeRun(2, (int)eTcoAbbRWTests.Zones);
+            Assert.IsTrue(sut._zoneViolation.Synchron, "in the zone, entry not allowed");
+
+            sut._zoneAllowed.Synchron = true;
+            sut.ExecuteProbeRun(2, (int)eTcoAbbRWTests.Zones);
+            Assert.IsFalse(sut._zoneViolation.Synchron, "in the zone, entry allowed");
+
+            sut._zone.Synchron = 4;
+            sut._zoneAllowed.Synchron = false;
+            sut.ExecuteProbeRun(2, (int)eTcoAbbRWTests.Zones);
+            Assert.IsFalse(sut._zoneViolation.Synchron, "zone is free");
+        }
+
+        [Test]
+        [Timeout(30000)]
+        public void StopMovementsWhenSendsSoftStopOnlyWhileConditionHolds()
+        {
+            HealthyRobotWithProgramRunning();
+            sut._stopType.Synchron = SoftStop;
+            sut._stopWhenCondition.Synchron = true;
+
+            sut.ExecuteProbeRun(5, (int)eTcoAbbRWTests.Run);
+
+            Assert.IsTrue(Bit(Out(1), 4), "SoftStop");
+            Assert.IsFalse(Bit(Out(1), 3), "QuickStop");
+            Assert.IsTrue(sut._sut._status.SoftStopSent.Synchron);
+            Assert.IsFalse(sut._sut._status.QuickStopSent.Synchron);
+            Assert.IsTrue(sut._stopMovementsRequested.Synchron);
+            Assert.IsFalse(sut._sut._control.SoftStop.Synchron, "the stop is not written into the control structure");
+
+            sut._stopWhenCondition.Synchron = false;
+            sut.ExecuteProbeRun(5, (int)eTcoAbbRWTests.Run);
+
+            AssertNoStopCommandIsSet();
+            Assert.IsFalse(sut._sut._status.SoftStopSent.Synchron);
+            Assert.IsFalse(sut._stopMovementsRequested.Synchron);
+        }
+
+        [Test]
+        [Timeout(30000)]
+        public void StopMovementsWhenQuickStopWinsOverSoftStop()
+        {
+            HealthyRobotWithProgramRunning();
+            sut._stopType.Synchron = SoftStop;
+            sut._stopWhenCondition.Synchron = true;
+            sut._stopWhenSecondType.Synchron = QuickStop;
+            sut._stopWhenSecondCondition.Synchron = true;
+
+            sut.ExecuteProbeRun(5, (int)eTcoAbbRWTests.Run);
+
+            Assert.IsTrue(Bit(Out(1), 3), "QuickStop");
+            Assert.IsFalse(Bit(Out(1), 4), "SoftStop");
+            Assert.IsTrue(sut._sut._status.QuickStopSent.Synchron);
+        }
+
+        [Test]
+        [Timeout(30000)]
+        public void StopMovementsWhenBlocksStartProgram()
+        {
+            HealthyRobotWithMotorsOn();
+            sut._stopType.Synchron = SoftStop;
+            sut._stopWhenCondition.Synchron = true;
+
+            sut.ExecuteProbeRun(100, (int)eTcoAbbRWTests.StartProgram);
+
+            Assert.IsFalse(sut._taskDone.Synchron);
+            Assert.IsFalse(sut._taskError.Synchron);
+            Assert.IsFalse(sut._writeAccessSeen.Synchron);
+            Assert.AreEqual(0, sut._startProgramPulses.Synchron);
+
+            // the end of the condition starts nothing by itself, a new call of the task does
+            sut._stopWhenCondition.Synchron = false;
+            sut.ExecuteProbeRun((int)eTcoAbbRWTests.StartProgram);
+
+            Assert.IsTrue(sut._taskDone.Synchron);
+            Assert.AreEqual(1, sut._startProgramPulses.Synchron);
+            Assert.AreEqual(0, sut._startRejected.Synchron);
+        }
+
+        [Test]
+        [Timeout(30000)]
+        public void StartProgramIsAbortedWithoutErrorWhenStopBegins()
+        {
+            HealthyRobotWithMotorsOn();
+            sut._simStartBlocked.Synchron = true;
+            sut.ExecuteProbeRun(100, (int)eTcoAbbRWTests.StartProgram);
+            Assert.IsTrue(WriteAccessOutput, "arrange: the start task is running");
+
+            sut.ExecuteProbeRun((int)eTcoAbbRWTests.StopProgram);
+            sut.ExecuteProbeRun(5, (int)eTcoAbbRWTests.Run);
+
+            Assert.IsTrue(sut._taskDone.Synchron);
+            Assert.IsFalse(sut._startProgramTaskError.Synchron, "the start task is aborted, not failed");
+            AssertNoStartCommandIsSet();
+        }
+
+        [Test]
+        [Timeout(30000)]
+        public void RunningMovementSurvivesStopMovementsWhen()
+        {
+            HealthyRobotWithMovementRunning();
+            sut._stopType.Synchron = SoftStop;
+            sut._stopWhenCondition.Synchron = true;
+
+            sut.ExecuteProbeRun(20, (int)eTcoAbbRWTests.StartMovements);
+
+            Assert.IsFalse(sut._taskError.Synchron, "the movement task stays busy");
+            Assert.IsFalse(sut._taskDone.Synchron);
+            Assert.IsTrue(sut._movementUnfinished.Synchron);
+        }
+
+        [Test]
+        [Timeout(30000)]
+        public void ModeChangeWithoutUnfinishedMovementOnlyWritesTheMode()
+        {
+            HealthyRobotWithProgramRunning();
+            sut._masterMode.Synchron = 3;
+
+            sut.ExecuteProbeRun(20, (int)eTcoAbbRWTests.ModeChange);
+
+            Assert.AreEqual(3, Out(3));
+            Assert.IsFalse(sut._discardBusy.Synchron);
+            Assert.IsFalse(sut._taskDone.Synchron);
+            Assert.AreEqual(0, sut._startAtMainPulses.Synchron);
+            Assert.IsTrue(sut._sut._status.State.CycleOn.Synchron, "the program keeps running");
+        }
+
+        [Test]
+        [Timeout(30000)]
+        public void ModeChangeWithUnfinishedMovementRestartsTheProgramFromMain()
+        {
+            HealthyRobotWithMovementRunning();
+            sut._masterMode.Synchron = 3;
+
+            sut.ExecuteProbeRun((int)eTcoAbbRWTests.ModeChange);
+            sut.ExecuteProbeRun(2, (int)eTcoAbbRWTests.ModeChange);
+
+            Assert.IsTrue(sut._taskDone.Synchron);
+            Assert.AreEqual(1, sut._startAtMainPulses.Synchron);
+            Assert.AreEqual(0, sut._startRejected.Synchron);
+            Assert.IsTrue(sut._sut._status.State.CycleOn.Synchron);
+            Assert.IsFalse(sut._movementUnfinished.Synchron);
+            Assert.IsFalse(sut._sut._status.State.WriteAccess.Synchron);
+            Assert.AreEqual(255, Out(7), "the action number of the discarded movement is not sent any more");
+            AssertNoStartCommandIsSet();
+            AssertNoStopCommandIsSet();
+        }
+
+        [Test]
+        [Timeout(30000)]
+        public void DiscardWaitsWithStartAtMainUntilTheStopIsReleased()
+        {
+            HealthyRobotWithMovementRunning();
+            sut._stopType.Synchron = SoftStop;
+            sut._stopWhenCondition.Synchron = true;
+            sut._masterMode.Synchron = 3;
+
+            sut.ExecuteProbeRun(150, (int)eTcoAbbRWTests.ModeChange);
+
+            Assert.IsTrue(sut._discardBusy.Synchron);
+            Assert.IsFalse(sut._taskDone.Synchron);
+            Assert.AreEqual(0, sut._startAtMainPulses.Synchron);
+            Assert.IsFalse(WriteAccessOutput);
+
+            sut._stopWhenCondition.Synchron = false;
+            sut.ExecuteProbeRun((int)eTcoAbbRWTests.ModeChange);
+
+            Assert.IsTrue(sut._taskDone.Synchron);
+            Assert.AreEqual(1, sut._startAtMainPulses.Synchron);
+            Assert.IsTrue(sut._sut._status.State.CycleOn.Synchron);
+        }
+
+        [Test]
+        [Timeout(30000)]
+        public void DiscardMovementRestartsTheProgramFromMain()
+        {
+            HealthyRobotWithMovementRunning();
+
+            sut.ExecuteProbeRun((int)eTcoAbbRWTests.DiscardMovement);
+            sut.ExecuteProbeRun(2, (int)eTcoAbbRWTests.Run);
+
+            Assert.IsTrue(sut._taskDone.Synchron);
+            Assert.AreEqual(1, sut._startAtMainPulses.Synchron);
+            Assert.IsTrue(sut._sut._status.State.CycleOn.Synchron);
+            Assert.IsFalse(sut._movementUnfinished.Synchron);
+            AssertNoStartCommandIsSet();
+            AssertNoStopCommandIsSet();
+        }
+
+        [Test]
+        [Timeout(30000)]
+        public void ResetAllOutputsClearsCommandsAndKeepsZoneEntryAllowed()
+        {
+            sut._sut._control.Tool_1_Extend.Synchron = true;
+            sut._sut._control.LimitSpeed.Synchron = true;
+            sut._sut._control.MasterMode.Synchron = 3;
+            sut._sut._control.GlobalSpeed.Synchron = 50;
+            sut._sut._control.ActionNo.Synchron = 7;
+            sut._sut._control.ZoneEntryAllowed[3].Synchron = true;
+            sut.ExecuteProbeRun(2, (int)eTcoAbbRWTests.Run);
+            Assert.AreEqual(0x02, Out(2), "arrange: tool output is sent");
+
+            sut.ExecuteProbeRun((int)eTcoAbbRWTests.ResetAllOutputs);
+            sut.ExecuteProbeRun(2, (int)eTcoAbbRWTests.Run);
+
+            Assert.IsTrue(sut._taskDone.Synchron);
+            Assert.AreEqual(0x00, Out(0));
+            Assert.AreEqual(0x00, Out(1));
+            Assert.AreEqual(0x00, Out(2));
+            Assert.AreEqual(0, Out(3));
+            Assert.AreEqual(255, Out(7));
+            Assert.AreEqual(0, Out(8));
+            Assert.AreEqual(0x08, Out(44), "ZoneEntryAllowed is owned by the application");
+        }
+
+        [Test]
+        [Timeout(30000)]
+        public void ResetAllOutputsDoesNotStartWhileStartTaskIsRunning()
+        {
+            HealthyRobotWithMotorsOn();
+            sut._simStartBlocked.Synchron = true;
+            sut.ExecuteProbeRun(100, (int)eTcoAbbRWTests.StartProgram);
+            Assert.IsTrue(WriteAccessOutput, "arrange: the start task is running");
+
+            sut.ExecuteProbeRun(20, (int)eTcoAbbRWTests.ResetAllOutputs);
+
+            Assert.IsFalse(sut._taskDone.Synchron);
+            Assert.IsTrue(WriteAccessOutput, "the start task keeps its write access request");
         }
     }
 }

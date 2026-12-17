@@ -8,12 +8,17 @@
 			Differences against TcoOmnicore_v_1_x_x (RobotWare 7):
 			PLC to robot: byte 0 bit 1 is WriteAccess (LoadProg is no longer mapped).
 			Robot to PLC: byte 1 bit 4 WriteAccessAvailable (was SystemInputBusy), byte 1 bit 7 WriteAccess (was BatteryLow),
-			byte 2 bit 0 RemoteAccess, bit 1 ResetState, bit 2 InArea_1, bit 3 InArea_2 (InArea_3 and InArea_4 are removed).
+			byte 2 bit 0 RemoteAccess, bits 1..3 reserved (InArea_1..InArea_4 are removed),
+			bytes 44..47 ZoneFree (one bit per zone), bytes 48..51 EventId (was bytes 44..47).
+			PLC to robot: bytes 44..47 ZoneEntryAllowed (one bit per zone).
 			Start of the program (StartProgram, StartAtMain, StartMotorsAndProgram): the tasks release the stop commands, take write access
 			(WriteAccess, confirmed by State.WriteAccess; RemoteAccess and WriteAccessAvailable are required), send one start pulse
 			and release write access when the program is running (CycleOn). The stop tasks do not need write access; they release
 			a write access request left by an interrupted start and reset their stop commands when they finish.
 			Required controller configuration: Control Station with Motion Control = Yes and Implicit Write Access = No.
+			A stop always wins: a start task still running when a stop task or StopMovementsWhen begins is aborted and no start task
+			starts meanwhile. StartMovementsTask is the exception: a movement interrupted by a stop stays active in the robot
+			and completes once the motors and the program run again.
 		</summary>
 	</docu>
 ~*)
@@ -43,6 +48,30 @@ VAR
 	_someTaskIsActive: BOOL;
 
 	_stopTasksAreActive: BOOL;
+	_startTasksAreActive: BOOL;
+	_startsAreBlocked: BOOL;
+
+	// StopMovementsWhen: requested since the last call of this block and with which stop type;
+	// _stopWhenSent is what the last call sent to the robot.
+	_stopWhenRequested : BOOL;
+	_stopWhenType : TcoAbstractions.eTcoRoboticsStopType;
+	_stopWhenSent : BOOL;
+
+	// ResetProgramPointerOnModeChange: the last mode given; a movement the robot may still hold (set while a movement
+	// task is busy, cleared only when a movement completes or the program is started from main);
+	// the discard of that movement is requested until it is done.
+	_masterMode : BYTE;
+	_movementIsUnfinished : BOOL;
+	_discardRequested : BOOL;
+
+	{attribute 'hide'}
+	_startMovementsWasActive : BOOL;
+	{attribute 'hide'}
+	_startMotorsProgramAndMovementsWasActive : BOOL;
+	{attribute 'hide'}
+	_startAtMainWasActive : BOOL;
+	{attribute 'hide'}
+	_discardMovementWasActive : BOOL;
 END_VAR
 VAR
 	{attribute addProperty Name "<#Start at Main#>"}
@@ -79,6 +108,12 @@ VAR
     _stopMotorsTask : TcoAbbRW_StopMotorsTask_v_8_2_x(THIS^);
 	
 
+	{attribute addProperty Name "<#Discard unfinished movement#>"}
+    _discardMovementTask : TcoAbbRW_DiscardMovementTask_v_8_2_x(THIS^);
+
+	{attribute addProperty Name "<#Reset all outputs#>"}
+    _resetAllOutputsTask : TcoAbbRW_ResetAllOutputsTask_v_8_2_x(THIS^);
+
     {attribute addProperty Name "<#Restore#>"}
     _restoreTask : TcoCore.TcoTask(THIS^);
 	
@@ -105,41 +140,88 @@ SUPER^(inPnIoBoxState := THIS^.inoData.PnIoBoxState,inPnIoBoxDiag := THIS^.inoDa
 _pnError:= not _profinetReady;
 
 UpdateStatus();
-_stopTasksAreActive :=  _stopMovementsTask.Busy 
-			OR _stopMovementsAndProgramTask.Busy 
-			OR _stopProgramTask.Busy
-			OR _stopMotorsTask.Busy;
-			
-_startAtMainTask.Enabled:=NOT _stopTasksAreActive;
+
+// A stop requested since the last call counts as well: a stop with nothing to wait for ends in the call it starts in,
+// behind the start tasks, and is never seen busy here.
+_stopTasksAreActive :=  _stopMovementsTask.Busy OR _stopMovementsTask.State = TcoCore.eTaskState.Requested
+			OR _stopProgramTask.Busy OR _stopProgramTask.State = TcoCore.eTaskState.Requested
+			OR _stopMovementsAndProgramTask.Busy OR _stopMovementsAndProgramTask.State = TcoCore.eTaskState.Requested
+			OR _stopMotorsTask.Busy OR _stopMotorsTask.State = TcoCore.eTaskState.Requested
+			OR _stopWhenRequested;	// StopMovementsWhen counts as a stop
+
+// The tasks whose completion ends an unfinished movement, as they are before this call.
+_startMovementsWasActive := _startMovementsTask.Busy OR _startMovementsTask.State = TcoCore.eTaskState.Requested;
+_startMotorsProgramAndMovementsWasActive := _startMotorsProgramAndMovementsTask.Busy OR _startMotorsProgramAndMovementsTask.State = TcoCore.eTaskState.Requested;
+_startAtMainWasActive := _startAtMainTask.Busy OR _startAtMainTask.State = TcoCore.eTaskState.Requested;
+_discardMovementWasActive := _discardMovementTask.Busy OR _discardMovementTask.State = TcoCore.eTaskState.Requested;
+
+// Runs ahead of the other tasks, so that they are blocked in the call it starts in.
+// A stop holds back its start at main, see the task.
+_discardMovementTask.Enabled := TRUE;
+_discardMovementTask(inStopIsActive := _stopTasksAreActive, inoConfig:=_config,inoControl:=_control,inoStatus:=_status);
+
+// The discard ends every movement task: the movement must not complete after the program restarts.
+IF _discardMovementTask.Busy THEN
+	IF _startMovementsTask.Busy THEN _startMovementsTask.Abort(); END_IF
+END_IF
+
+_startsAreBlocked := _stopTasksAreActive OR _discardMovementTask.Busy;
+
+// A stop always wins: a start task still running when a stop begins is aborted,
+// so the two never drive the robot against each other.
+// StartMovementsTask is the exception: it sets no start command, and a movement interrupted
+// by a stop stays active in the robot, so it completes once the motors and the program run again.
+IF _startsAreBlocked THEN
+	IF _startAtMainTask.Busy THEN _startAtMainTask.Abort(); END_IF
+	IF _startProgramTask.Busy THEN _startProgramTask.Abort(); END_IF
+	IF _startMotorsTask.Busy THEN _startMotorsTask.Abort(); END_IF
+	IF _startMotorsProgramAndMovementsTask.Busy THEN _startMotorsProgramAndMovementsTask.Abort(); END_IF
+	IF _startMotorsAndProgramTask.Busy THEN _startMotorsAndProgramTask.Abort(); END_IF
+END_IF
+
+// Tasks that take write access or start the program.
+_startTasksAreActive := _startAtMainTask.Busy
+			OR _startProgramTask.Busy
+			OR _startMotorsTask.Busy
+			OR _startMotorsAndProgramTask.Busy
+			OR _startMotorsProgramAndMovementsTask.Busy;
+
+_resetAllOutputsTask.Enabled:=NOT _startsAreBlocked AND NOT _startTasksAreActive AND NOT _startMovementsTask.Busy;
+_resetAllOutputsTask(inoConfig:=_config,inoControl:=_control,inoStatus:=_status);
+
+_startAtMainTask.Enabled:=NOT _startsAreBlocked;
 _startAtMainTask(inoConfig:=_config,inoControl:=_control,inoStatus:=_status);
 
-_startProgramTask.Enabled:=NOT _stopTasksAreActive;
+_startProgramTask.Enabled:=NOT _startsAreBlocked;
 _startProgramTask(inoConfig:=_config,inoControl:=_control,inoStatus:=_status);
 
-_startMotorsTask.Enabled:=NOT _stopTasksAreActive AND NOT _startMotorsProgramAndMovementsTask.Busy AND NOT _startMotorsAndProgramTask.Busy;
+_startMotorsTask.Enabled:=NOT _startsAreBlocked AND NOT _startMotorsProgramAndMovementsTask.Busy AND NOT _startMotorsAndProgramTask.Busy;
 _startMotorsTask(inoConfig:=_config,inoControl:=_control,inoStatus:=_status);
 
-_startMotorsAndProgramTask.Enabled:=NOT _stopTasksAreActive AND NOT _startProgramTask.Busy AND NOT _startMotorsTask.Busy;
+_startMotorsAndProgramTask.Enabled:=NOT _startsAreBlocked AND NOT _startProgramTask.Busy AND NOT _startMotorsTask.Busy;
 _startMotorsAndProgramTask(inoConfig:=_config,inoControl:=_control,inoStatus:=_status);
 
-_startMovementsTask.Enabled:=NOT _startMotorsProgramAndMovementsTask.Busy AND NOT _stopMotorsTask.Busy;
+// A stop only blocks a new movement: disabling a busy task fails it, and a running movement must survive the stop.
+_startMovementsTask.Enabled:=NOT (_stopTasksAreActive AND NOT _startMovementsTask.Busy) AND NOT _startMotorsProgramAndMovementsTask.Busy AND NOT _discardMovementTask.Busy;
 _startMovementsTask(inoConfig:=_config,inoControl:=_control,inoStatus:=_status);
 
-_startMotorsProgramAndMovementsTask.Enabled:=NOT _startMovementsTask.Busy AND NOT _startMotorsAndProgramTask.Busy AND NOT _stopMotorsTask.Busy;
+// The task runs _startMotorsAndProgramTask itself: that task being busy must not disable it once it is running.
+_startMotorsProgramAndMovementsTask.Enabled:=NOT _startsAreBlocked AND NOT _startMovementsTask.Busy
+			AND NOT (_startMotorsAndProgramTask.Busy AND NOT _startMotorsProgramAndMovementsTask.Busy);
 _startMotorsProgramAndMovementsTask(refStartMotorsAndProgramTask:=_startMotorsAndProgramTask, inoConfig:=_config,inoControl:=_control,inoStatus:=_status);
 
 
-_stopMovementsTask.Enabled:=TRUE;
+_stopMovementsTask.Enabled:=NOT _stopMovementsAndProgramTask.Busy;
 _stopMovementsTask(inoConfig:=_config,inoControl:=_control,inoStatus:=_status);
+
+_stopProgramTask.Enabled:=NOT _stopMovementsAndProgramTask.Busy;
+_stopProgramTask(inoConfig:=_config,inoControl:=_control,inoStatus:=_status);
+
+_stopMovementsAndProgramTask.Enabled:=NOT _stopMovementsTask.Busy AND NOT _stopProgramTask.Busy;
+_stopMovementsAndProgramTask(inoConfig:=_config,inoControl:=_control,inoStatus:=_status);
 
 _stopMotorsTask.Enabled:=TRUE;
 _stopMotorsTask(inoConfig:=_config,inoControl:=_control,inoStatus:=_status);
-
-_stopProgramTask.Enabled:=TRUE;
-_stopProgramTask(inoConfig:=_config,inoControl:=_control,inoStatus:=_status);
-
-_stopMovementsAndProgramTask.Enabled:=NOT _stopProgramTask.Busy AND NOT _stopProgramTask.Busy;
-_stopMovementsAndProgramTask(inoConfig:=_config,inoControl:=_control,inoStatus:=_status);
 
 
 
@@ -152,13 +234,31 @@ IF _restoreTask.Execute() THEN
 END_IF
 //****************************************
 
-_someTaskIsActive := _startAtMainTask.Busy 
+// A movement stays unfinished when its task is aborted, fails or is restored: the robot still
+// holds it. Only its completion or a program start from main ends it.
+IF _startMovementsTask.Busy OR _startMotorsProgramAndMovementsTask.Busy THEN
+	_movementIsUnfinished := TRUE;
+END_IF
+IF (_startMovementsWasActive AND _startMovementsTask.Done)
+	OR (_startMotorsProgramAndMovementsWasActive AND _startMotorsProgramAndMovementsTask.Done)
+	OR (_startAtMainWasActive AND _startAtMainTask.Done)
+	OR (_discardMovementWasActive AND _discardMovementTask.Done) THEN
+	_movementIsUnfinished := FALSE;
+	_discardRequested := FALSE;
+END_IF
+
+_someTaskIsActive := _startAtMainTask.Busy
+					OR _startProgramTask.Busy
+					OR _startMotorsTask.Busy
 					OR _startMotorsAndProgramTask.Busy
 					OR _startMovementsTask.Busy
-					OR _startMovementsTask.Busy
+					OR _startMotorsProgramAndMovementsTask.Busy
 					OR _stopMovementsTask.Busy
+					OR _stopProgramTask.Busy
 					OR _stopMovementsAndProgramTask.Busy
-					OR _stopProgramTask.Busy;
+					OR _stopMotorsTask.Busy
+					OR _discardMovementTask.Busy
+					OR _resetAllOutputsTask.Busy;
 					
 
 //do not publish diagnostic message when component is not used
@@ -184,7 +284,12 @@ END_IF;
 IF(_status.State.Error) THEN Messenger.Error(_sb.Clear().Append('<#Drive error no #>').Append(UDINT_TO_STRING(_status.State.EventId)).Append(' |[[0]AdvancedDiagnosticMessage]|').Append('.').Append('For details see the service mode').ToString()); END_IF;
 
 
-UpdateControl();]]></ST>
+// UpdateControl adds the stop of StopMovementsWhen to the frame.
+UpdateControl();
+
+// The request lives for one call: no call of StopMovementsWhen with a true condition before the next call ends it.
+_stopWhenSent := _stopWhenRequested;
+_stopWhenRequested := FALSE;]]></ST>
     </Implementation>
     <Folder Name="Operations" Id="{0bdf4387-5da6-4e88-b412-f91c7ad3cf4f}" />
     <Folder Name="Task" Id="{12a754f9-4467-4f44-be69-5cbe1ebae06e}" />
@@ -232,13 +337,17 @@ END_VAR
       <Declaration><![CDATA[(*~
 	<docu>
 		<summary>
-			Restores this instance to the Ready state. Can be called explicitly or from within one of the restore mechanisms.	
-		</summary>			
-	</docu>	
+			Restores this instance to the Ready state. Can be called explicitly or from within one of the restore mechanisms.
+			Control.ZoneEntryAllowed is not a command of this component and is left as the application wrote it.
+			A movement the robot has not finished stays recorded (IsMovementUnfinished), and a discard
+			requested by ResetProgramPointerOnModeChange starts again with the next call of that method.
+		</summary>
+	</docu>
 ~*)
 METHOD Restore : ITcoRestorable]]></Declaration>
       <Implementation>
         <ST><![CDATA[RestoreTasks();
+_stopWhenRequested := FALSE;
 _control.ActionNo:=255;
 _control.GlobalSpeed:=0;
 _control.Interupt:=FALSE;
@@ -285,7 +394,253 @@ _startAtMainTask.Restore();
 _stopMovementsTask.Restore();
 _stopMovementsAndProgramTask.Restore();
 _stopProgramTask.Restore();
-_stopMotorsTask.Restore();]]></ST>
+_stopMotorsTask.Restore();
+_discardMovementTask.Restore();
+_resetAllOutputsTask.Restore();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="CheckZoneViolation" Id="{67f6e6db-c000-48d6-ace3-cf99a67e8e05}" FolderPath="Operations\">
+      <Declaration><![CDATA[(*~
+	<docu>
+		<summary>
+			Watches one zone: returns TRUE while the zone is not free (Status.State.ZoneFree is FALSE: the robot is in it)
+			and the zone is not allowed (Control.ZoneEntryAllowed). While it returns TRUE a warning is raised.
+			The component does nothing else: the application decides what to do (stop the movement, stop the program ...).
+			Call it every cycle for each zone to be watched. Returns FALSE when the zone is outside 0..31.
+			This is a process interlock for the robot program, not a safety function.
+		</summary>
+	</docu>
+~*)
+METHOD PUBLIC CheckZoneViolation : BOOL
+VAR_INPUT
+	inZone : INT;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[CheckZoneViolation := FALSE;
+
+IF inZone < 0 OR inZone > 31 THEN
+	RETURN;
+END_IF
+
+CheckZoneViolation := NOT _status.State.ZoneFree[inZone] AND NOT _control.ZoneEntryAllowed[inZone];
+
+IF CheckZoneViolation THEN
+	Messenger.Warning(_sb.Clear().Append('<#The robot is in a zone that is not allowed! Zone: #>').Append(INT_TO_STRING(inZone)).ToString());
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="DiscardMovement" Id="{792e6453-c94a-4788-a4dd-11da7e9c2d5d}" FolderPath="Operations\">
+      <Declaration><![CDATA[(*~
+	<docu>
+		<summary>
+			Discards a movement the robot has not finished, whatever the master mode: see ResetProgramPointerOnModeChange.
+		</summary>
+	</docu>
+~*)
+METHOD PUBLIC DiscardMovement : TcoCore.ITcoTaskStatus
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[DiscardMovement := _discardMovementTask.Invoke();]]></ST>
+      </Implementation>
+    </Method>
+    <Property Name="DiscardMovementTask" Id="{45cc760c-b0b5-4b40-9d7d-a9255708a389}" FolderPath="Task\">
+      <Declaration><![CDATA[PROPERTY DiscardMovementTask : TcoCore.ITcoTaskStatus]]></Declaration>
+      <Get Name="Get" Id="{6c74333d-d644-4ede-a5b5-9e89923b0870}">
+        <Declaration><![CDATA[]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[DiscardMovementTask := _discardMovementTask;]]></ST>
+        </Implementation>
+      </Get>
+    </Property>
+    <Method Name="IsMovementUnfinished" Id="{b9bd4ac0-89db-411c-8c66-406ffbba33d4}" FolderPath="Operations\">
+      <Declaration><![CDATA[(*~
+	<docu>
+		<summary>
+			Returns TRUE while the robot may hold a movement it has not finished.
+		</summary>
+	</docu>
+~*)
+METHOD PUBLIC IsMovementUnfinished : BOOL
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IsMovementUnfinished := _movementIsUnfinished;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="IsStopMovementsRequested" Id="{087610ab-a3fe-432c-9f35-1374a38fa272}" FolderPath="Operations\">
+      <Declaration><![CDATA[(*~
+	<docu>
+		<summary>
+			Returns TRUE while StopMovementsWhen requests the stop or the last call of this block sent it.
+			It does not tell that the robot stands: read Status.State.MoveInactive for that.
+		</summary>
+	</docu>
+~*)
+METHOD PUBLIC IsStopMovementsRequested : BOOL
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IsStopMovementsRequested := _stopWhenRequested OR _stopWhenSent;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="ResetAllOutputs" Id="{add349a7-25f5-4bea-bbeb-bdfa39471dec}" FolderPath="Operations\">
+      <Declaration><![CDATA[(*~
+	<docu>
+		<summary>
+			Clears every command sent to the robot. The action number is set to 255, the idle value of the movement handshake.
+			Control.ZoneEntryAllowed is left untouched: the application owns it.
+			The task does not start while a start, a movement, a stop or the discard of a movement is running.
+		</summary>
+	</docu>
+~*)
+METHOD PUBLIC ResetAllOutputs : TcoCore.ITcoTaskStatus
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[ResetAllOutputs := _resetAllOutputsTask.Invoke();]]></ST>
+      </Implementation>
+    </Method>
+    <Property Name="ResetAllOutputsTask" Id="{940e4158-fd8c-4ff3-9efc-03481968af8b}" FolderPath="Task\">
+      <Declaration><![CDATA[PROPERTY ResetAllOutputsTask : TcoCore.ITcoTaskStatus]]></Declaration>
+      <Get Name="Get" Id="{642e686b-eda8-4a16-b9f4-c8c67f94b9d7}">
+        <Declaration><![CDATA[]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[ResetAllOutputsTask := _resetAllOutputsTask;]]></ST>
+        </Implementation>
+      </Get>
+    </Property>
+    <Method Name="ResetProgramPointerOnModeChange" Id="{43301b8d-5b25-4826-8228-34bf368bcd98}" FolderPath="Operations\">
+      <Declaration><![CDATA[(*~
+	<docu>
+		<summary>
+			Writes the mode of the master sequence (Auto, Service ...) into Control.MasterMode and handles
+			the program pointer of the robot when the mode changes.
+			Call it in every cycle, unconditionally, before the call of this block.
+			When the mode changes while a movement is unfinished, the discard movement task starts: it aborts the
+			movement task, stops the movement and the program, and starts the program from main, so the
+			robot does not finish the movement of the previous mode. The task switches the motors on when they are off.
+			A movement is unfinished from the start of a movement task until a movement completes or the
+			program is started from main; aborting, failing or restoring the movement task does not end it.
+			While the task is busy no start task starts. A stop task or StopMovementsWhen holds the
+			start from main back until it is released. After Restore the next call starts the task again.
+			A change of mode with no unfinished movement only writes the mode.
+			Returns the state of the discard movement task: wait while it is Busy.
+			This is not a safety function.
+		</summary>
+	</docu>
+~*)
+METHOD PUBLIC ResetProgramPointerOnModeChange : TcoCore.ITcoTaskStatus
+VAR_INPUT
+	inMode : BYTE;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF inMode <> _masterMode AND _movementIsUnfinished THEN
+	_discardRequested := TRUE;
+END_IF
+_masterMode := inMode;
+_control.MasterMode := inMode;
+
+IF _discardRequested AND NOT _discardMovementTask.Busy THEN
+	_discardMovementTask.Invoke();
+END_IF
+
+ResetProgramPointerOnModeChange := _discardMovementTask;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="SetZoneEntryAllowed" Id="{0fae7d29-6132-47d3-9144-44af084b6b08}" FolderPath="Operations\">
+      <Declaration><![CDATA[(*~
+	<docu>
+		<summary>
+			Writes the permission for the robot to enter a zone into Control.ZoneEntryAllowed.
+			Call it every cycle with the conditions of the zone: TRUE = the robot may enter, FALSE = the zone is blocked.
+			The value stays as written until the next call; the component never changes it.
+			Returns FALSE and writes nothing when the zone is outside 0..31.
+			This is a process interlock for the robot program, not a safety function.
+		</summary>
+	</docu>
+~*)
+METHOD PUBLIC SetZoneEntryAllowed : BOOL
+VAR_INPUT
+	inZone : INT;
+	inAllowed : BOOL;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[SetZoneEntryAllowed := FALSE;
+
+IF inZone < 0 OR inZone > 31 THEN
+	RETURN;
+END_IF
+
+_control.ZoneEntryAllowed[inZone] := inAllowed;
+SetZoneEntryAllowed := TRUE;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="StopMovementsWhen" Id="{4205ee8c-76f5-4a98-ba49-46e8bd64a6a4}" FolderPath="Operations\">
+      <Declaration><![CDATA[(*~
+	<docu>
+		<summary>
+			Call it in every cycle, unconditionally: the stop command is held only while the condition is TRUE.
+			Stops the movement when the condition is TRUE, without a task: the component sends
+			QuickStop or SoftStop to the robot for as long as the condition holds.
+			Called before this block it acts in the same cycle; called behind it
+			(for example right after CheckZoneViolation) the next call of this block sends the stop.
+			While the condition is TRUE an info message is raised; StopMovementsWhenWithMessage raises the message of the application instead.
+			With several calls in one cycle a quick stop wins over a soft one.
+			While the condition is TRUE, running start tasks are aborted and no start task starts,
+			as while a stop task is busy; a running StartMovementsTask stays busy. The end of the condition starts nothing:
+			the robot stands until the application starts the program and the movement again.
+			The stop is added to the frame and does not appear in Control; Status.QuickStopSent and
+			Status.SoftStopSent show what the last frame carried. The method confirms nothing and has
+			no timeout: read Status.State.MoveInactive, or use StopMovements when the stop has to be confirmed.
+			This is not a safety function.
+		</summary>
+	</docu>
+~*)
+METHOD PUBLIC StopMovementsWhen
+VAR_INPUT
+	inCondition : BOOL;
+	inStopType : eTcoRoboticsStopType;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[StopMovementsWhenWithMessage(inCondition, inStopType, '', TcoCore.eMessageCategory.Info);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="StopMovementsWhenWithMessage" Id="{06106292-528e-4596-9609-4579740222c1}" FolderPath="Operations\">
+      <Declaration><![CDATA[(*~
+	<docu>
+		<summary>
+			Same as StopMovementsWhen, with the message of the application: while the condition is TRUE,
+			inMessage is raised with the category inLevel (an empty inMessage raises the default info message).
+			Two methods, because the inputs of a method cannot be left out in a call.
+			This is not a safety function.
+		</summary>
+	</docu>
+~*)
+METHOD PUBLIC StopMovementsWhenWithMessage
+VAR_INPUT
+	inCondition : BOOL;
+	inStopType : eTcoRoboticsStopType;
+	inMessage : STRING(254);
+	inLevel : TcoCore.eMessageCategory;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF NOT inCondition THEN
+	RETURN;
+END_IF
+
+IF inMessage = '' THEN
+	Messenger.Info('<#The application requests a stop of the movements.#>');
+ELSE
+	Messenger.Post(inMessage, inLevel);
+END_IF
+
+// The first call of the cycle sets the type; a later one can only raise it to Quick.
+IF NOT _stopWhenRequested OR inStopType = eTcoRoboticsStopType.Quick THEN
+	_stopWhenType := inStopType;
+END_IF
+_stopWhenRequested := TRUE;]]></ST>
       </Implementation>
     </Method>
     <Method Name="ServiceMode" Id="{cfd87184-bed0-429f-8463-8d41f3605797}">
@@ -498,6 +853,9 @@ END_VAR
 
 VAR
 	index: INT;
+	_zoneByte : INT;
+	_zoneBit : INT;
+	_byte : BYTE;
 END_VAR]]></Declaration>
       <Implementation>
         <ST><![CDATA[//SYSTEM OUTPUTS
@@ -515,8 +873,12 @@ index:=1;
 inoData.Out.Outputs[index].0 	:= 		_control.StartProgram;    
 inoData.Out.Outputs[index].1 	:= 		_control.StartAtMain;    
 inoData.Out.Outputs[index].2 	:= 		_control.StopProgram;    
-inoData.Out.Outputs[index].3 	:= 		_control.QuickStop;    
-inoData.Out.Outputs[index].4 	:= 		_control.SoftStop;    
+// StopMovementsWhen is added here and not written into _control: nothing has to release it.
+// _status shows what is sent.
+_status.QuickStopSent := _control.QuickStop OR (_stopWhenRequested AND _stopWhenType = eTcoRoboticsStopType.Quick);
+_status.SoftStopSent := _control.SoftStop OR (_stopWhenRequested AND _stopWhenType <> eTcoRoboticsStopType.Quick);
+inoData.Out.Outputs[index].3 	:= 		_status.QuickStopSent;
+inoData.Out.Outputs[index].4 	:= 		_status.SoftStopSent;
 inoData.Out.Outputs[index].5 	:= 		_control.StopCycle;    
 inoData.Out.Outputs[index].6 	:= 		_control.StopInstruction;    
 inoData.Out.Outputs[index].7 	:= 		_control.LimitSpeed;    
@@ -612,6 +974,18 @@ TcoUtilities.TcoDintToBytes(inFormat:=TcoUtilities.eTcoDataFormat.LittleEndian,
 							outByte1:=inoData.Out.Outputs[index+1],
 							outByte2:=inoData.Out.Outputs[index+2],
 							outByte3:=inoData.Out.Outputs[index+3]);
+
+//Zone entry permissions: written by the application, only sent here. Zone = bit number, byte 44 first.
+index:=44;
+FOR _zoneByte := 0 TO 3 DO
+	_byte := 0;
+	FOR _zoneBit := 0 TO 7 DO
+		IF _control.ZoneEntryAllowed[_zoneByte * 8 + _zoneBit] THEN
+			_byte := _byte OR SHL(BYTE#1, _zoneBit);
+		END_IF
+	END_FOR
+	inoData.Out.Outputs[index + _zoneByte] := _byte;
+END_FOR
 ]]></ST>
       </Implementation>
     </Method>
@@ -622,8 +996,10 @@ VAR
 
 	tempOut: BYTE;
 	index: INT;
-	
+
 	_bytes: DINT;
+	_zoneByte : INT;
+	_zoneBit : INT;
 END_VAR]]></Declaration>
       <Implementation>
         <ST><![CDATA[//SYSTEM INPUTS
@@ -648,12 +1024,9 @@ _status.State.MotionSupervision := inoData.In.Inputs[index].6;
 _status.State.WriteAccess := inoData.In.Inputs[index].7;
 
 
-//Area/positions flags this  should be obsolete because Zones and InPosition is used as byte below
+//Remote access and positions (bits 1..3 are reserved and not decoded)
 index:=2;
 _status.State.RemoteAccess := inoData.In.Inputs[index].0;
-_status.State.ResetState := inoData.In.Inputs[index].1;
-_status.State.InArea_1 := inoData.In.Inputs[index].2;
-_status.State.InArea_2 := inoData.In.Inputs[index].3;
 _status.State.InPosition_1 := inoData.In.Inputs[index].4;
 _status.State.InPosition_2 := inoData.In.Inputs[index].5;
 _status.State.InPosition_3 := inoData.In.Inputs[index].6;
@@ -764,7 +1137,15 @@ _bytes:=TcoUtilities.TcoBytesToDint (inFormat:=TcoUtilities.eTcoDataFormat.Littl
 
 _status.State.Coordinates.Rz:=(DINT_TO_REAL(_bytes)/10000.0)-360.0;
 
+//Zones the robot is not in (free zones): zone = bit number, byte 44 first.
 index:=44;
+FOR _zoneByte := 0 TO 3 DO
+	FOR _zoneBit := 0 TO 7 DO
+		_status.State.ZoneFree[_zoneByte * 8 + _zoneBit] := (inoData.In.Inputs[index + _zoneByte] AND SHL(BYTE#1, _zoneBit)) <> 0;
+	END_FOR
+END_FOR
+
+index:=48;
 _status.State.EventId:=TcoUtilities.TcoBytesToUDint (inFormat:=TcoUtilities.eTcoDataFormat.LittleEndian,
 															inByte0:= inoData.In.Inputs[index],
 															inByte1:= inoData.In.Inputs[index+1],

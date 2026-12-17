@@ -138,4 +138,25 @@
   <data name="SafetyOk" xml:space="preserve">
     <value>Bezpečnost v pořádku</value>
   </data>
+  <data name="Tasks" xml:space="preserve">
+    <value>Úlohy</value>
+  </data>
+  <data name="Zone" xml:space="preserve">
+    <value>Zóna</value>
+  </data>
+  <data name="ZoneEntryAllowed" xml:space="preserve">
+    <value>Vstup povolen</value>
+  </data>
+  <data name="ZoneFree" xml:space="preserve">
+    <value>Volná</value>
+  </data>
+  <data name="ZoneViolation" xml:space="preserve">
+    <value>Narušení</value>
+  </data>
+  <data name="Zones" xml:space="preserve">
+    <value>Zóny</value>
+  </data>
+  <data name="ZonesNote" xml:space="preserve">
+    <value>Pouze zobrazení. Povolení vstupu zapisuje aplikace. Signály zón nejsou bezpečnostní funkce.</value>
+  </data>
 </root>

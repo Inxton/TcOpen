@@ -9,6 +9,8 @@
 			write access (granted only with remote access allowed and write access available), motors on/off,
 			error and emergency stop reset, start / start at main (accepted only with write access held, motors on,
 			program stopped and no stop command set) and the stop commands.
+			The movement handshake is mirrored; _simMovementBlocked keeps the robot from reporting the requested action
+			as finished, so a movement task stays busy.
 		</summary>
 	</docu>
 ~*)
@@ -32,6 +34,23 @@ VAR
 	_writeAccessSeen : BOOL;
 	_taskDone : BOOL;
 	_taskError : BOOL;
+	// the robot accepts the movement but never reports it as finished
+	_simMovementBlocked : BOOL;
+	// raw input bytes 44..47 (free zones) written by the test
+	_zoneFreeBytes : ARRAY[0..3] OF BYTE;
+	_moveParams : TcoAbstractions.TcoRoboticsMovementsParams;
+	_stopWhenCondition : BOOL;
+	_stopWhenSecondCondition : BOOL;
+	_stopWhenSecondType : TcoAbstractions.eTcoRoboticsStopType;
+	_masterMode : BYTE;
+	_zone : INT;
+	_zoneAllowed : BOOL;
+	_zoneSetResult : BOOL;
+	_zoneViolation : BOOL;
+	_movementUnfinished : BOOL;
+	_stopMovementsRequested : BOOL;
+	_discardBusy : BOOL;
+	_startProgramTaskError : BOOL;
 END_VAR
 VAR
 	{attribute 'hide'}
@@ -72,7 +91,7 @@ IF _simulate THEN
 	END_IF
 
 	// motors: Outputs[0].3 = MotorOff, Outputs[0].4 = MotorOn
-	IF _io.Out.Outputs[0].3 OR NOT _sim.SafetyOk OR NOT _sim.ResetState THEN
+	IF _io.Out.Outputs[0].3 OR NOT _sim.SafetyOk THEN
 		_sim.MotorOnState := FALSE;
 	ELSIF _io.Out.Outputs[0].4 AND _sim.AutoOn THEN
 		_sim.MotorOnState := TRUE;
@@ -125,9 +144,6 @@ _io.In.Inputs[1].5 := _sim.PpMoved;
 _io.In.Inputs[1].6 := _sim.MotionSupervision;
 _io.In.Inputs[1].7 := _sim.WriteAccess;
 _io.In.Inputs[2].0 := _sim.RemoteAccess;
-_io.In.Inputs[2].1 := _sim.ResetState;
-_io.In.Inputs[2].2 := _sim.InArea_1;
-_io.In.Inputs[2].3 := _sim.InArea_2;
 _io.In.Inputs[2].4 := _sim.InPosition_1;
 _io.In.Inputs[2].5 := _sim.InPosition_2;
 _io.In.Inputs[2].6 := _sim.InPosition_3;
@@ -137,17 +153,36 @@ IF _simulate THEN
 	FOR _i := 5 TO 43 DO
 		_io.In.Inputs[_i] := _io.Out.Outputs[_i];
 	END_FOR
+	// a blocked movement: the robot answers the handshake values 254 and 255 only
+	IF _simMovementBlocked AND _io.Out.Outputs[7] < 254 THEN
+		_io.In.Inputs[7] := 255;
+	END_IF
 ELSE
 	_io.In.Inputs[5] := _sim.Zone;
 	_io.In.Inputs[6] := _sim.InPosition;
 	_io.In.Inputs[7] := _sim.ActionNo;
 END_IF
-_io.In.Inputs[44] := UDINT_TO_BYTE(_sim.EventId);
-_io.In.Inputs[45] := UDINT_TO_BYTE(SHR(_sim.EventId, 8));
-_io.In.Inputs[46] := UDINT_TO_BYTE(SHR(_sim.EventId, 16));
-_io.In.Inputs[47] := UDINT_TO_BYTE(SHR(_sim.EventId, 24));
+_io.In.Inputs[44] := _zoneFreeBytes[0];
+_io.In.Inputs[45] := _zoneFreeBytes[1];
+_io.In.Inputs[46] := _zoneFreeBytes[2];
+_io.In.Inputs[47] := _zoneFreeBytes[3];
+_io.In.Inputs[48] := UDINT_TO_BYTE(_sim.EventId);
+_io.In.Inputs[49] := UDINT_TO_BYTE(SHR(_sim.EventId, 8));
+_io.In.Inputs[50] := UDINT_TO_BYTE(SHR(_sim.EventId, 16));
+_io.In.Inputs[51] := UDINT_TO_BYTE(SHR(_sim.EventId, 24));
+
+// called in every cycle, before the component, as the application does
+IF _testId = eTcoAbbRWTests.ModeChange THEN
+	_discardBusy := _sut.ResetProgramPointerOnModeChange(_masterMode).Busy;
+END_IF
+_sut.StopMovementsWhen(inCondition := _stopWhenCondition, inStopType := _stopType);
+_sut.StopMovementsWhen(inCondition := _stopWhenSecondCondition, inStopType := _stopWhenSecondType);
 
 _sut(inoData := _io);
+
+_movementUnfinished := _sut.IsMovementUnfinished();
+_stopMovementsRequested := _sut.IsStopMovementsRequested();
+_startProgramTaskError := _sut.StartProgramTask.Error;
 
 CASE _testId OF
 	eTcoAbbRWTests.Restore:
@@ -194,6 +229,25 @@ CASE _testId OF
 	eTcoAbbRWTests.StopMovementsAndProgram:
 		_taskDone := _sut.StopMovementsAndProgram(_stopType).Done;
 		_taskError := _sut.StopMovementsAndProgramTask.Error;
+		ProbeDoneWhen(_taskDone OR _taskError);
+	eTcoAbbRWTests.StartMovements:
+		_taskDone := _sut.StartMovements(_moveParams).Done;
+		_taskError := _sut.StartMovementsTask.Error;
+		ProbeDoneWhen(_taskDone OR _taskError);
+	eTcoAbbRWTests.Zones:
+		_zoneSetResult := _sut.SetZoneEntryAllowed(_zone, _zoneAllowed);
+		_zoneViolation := _sut.CheckZoneViolation(_zone);
+	eTcoAbbRWTests.ModeChange:
+		_taskDone := _sut.DiscardMovementTask.Done;
+		_taskError := _sut.DiscardMovementTask.Error;
+		ProbeDoneWhen(_taskDone OR _taskError);
+	eTcoAbbRWTests.DiscardMovement:
+		_taskDone := _sut.DiscardMovement().Done;
+		_taskError := _sut.DiscardMovementTask.Error;
+		ProbeDoneWhen(_taskDone OR _taskError);
+	eTcoAbbRWTests.ResetAllOutputs:
+		_taskDone := _sut.ResetAllOutputs().Done;
+		_taskError := _sut.ResetAllOutputsTask.Error;
 		ProbeDoneWhen(_taskDone OR _taskError);
 END_CASE]]></ST>
       </Implementation>

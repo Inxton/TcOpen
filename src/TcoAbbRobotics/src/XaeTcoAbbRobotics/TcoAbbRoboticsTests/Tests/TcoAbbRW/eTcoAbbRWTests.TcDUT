@@ -15,7 +15,12 @@ TYPE eTcoAbbRWTests :
 	StopMotors := 70,
 	StopMovements := 80,
 	StopProgram := 90,
-	StopMovementsAndProgram := 100
+	StopMovementsAndProgram := 100,
+	StartMovements := 110,
+	Zones := 120,
+	ModeChange := 130,
+	DiscardMovement := 140,
+	ResetAllOutputs := 150
 );
 END_TYPE
 ]]></Declaration>

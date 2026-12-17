@@ -96,6 +96,12 @@
     <Compile Include="POUs\Prototypes\RW8\IO\TcoAbbRW_Outputs_v_8_2_x.TcDUT">
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="POUs\Prototypes\RW8\Tasks\TcoAbbRW_DiscardMovementTask_v_8_2_x.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="POUs\Prototypes\RW8\Tasks\TcoAbbRW_ResetAllOutputsTask_v_8_2_x.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Include="POUs\Prototypes\RW8\Tasks\TcoAbbRW_StartAtMainTask_v_8_2_x.TcPOU">
       <SubType>Code</SubType>
     </Compile>

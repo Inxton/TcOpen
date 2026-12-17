@@ -138,4 +138,25 @@
   <data name="SafetyOk" xml:space="preserve">
     <value>Safety Ok</value>
   </data>
+  <data name="Tasks" xml:space="preserve">
+    <value>Tasks</value>
+  </data>
+  <data name="Zone" xml:space="preserve">
+    <value>Zone</value>
+  </data>
+  <data name="ZoneEntryAllowed" xml:space="preserve">
+    <value>Entry allowed</value>
+  </data>
+  <data name="ZoneFree" xml:space="preserve">
+    <value>Free</value>
+  </data>
+  <data name="ZoneViolation" xml:space="preserve">
+    <value>Violation</value>
+  </data>
+  <data name="Zones" xml:space="preserve">
+    <value>Zones</value>
+  </data>
+  <data name="ZonesNote" xml:space="preserve">
+    <value>Display only. The application writes the entry permissions. The zone signals are not a safety function.</value>
+  </data>
 </root>
