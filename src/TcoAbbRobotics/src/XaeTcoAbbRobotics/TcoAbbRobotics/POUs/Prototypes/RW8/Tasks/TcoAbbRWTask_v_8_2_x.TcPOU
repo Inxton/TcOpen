@@ -26,6 +26,8 @@ VAR
 	{attribute 'hide'}
 	_pulseTimer : TON;
 	{attribute 'hide'}
+	_repeatTimer : TON;
+	{attribute 'hide'}
 	_active : BOOL;
 	{attribute 'hide'}
 	_writeAccessRequested : BOOL;
@@ -82,6 +84,7 @@ METHOD PROTECTED Activate
         <ST><![CDATA[_active := TRUE;
 _writeAccessRequested := FALSE;
 _pulseTimer(IN := FALSE);
+_repeatTimer(IN := FALSE);
 CallTimers(FALSE);]]></ST>
       </Implementation>
     </Method>
@@ -141,7 +144,103 @@ METHOD PROTECTED Cleanup
 END_IF
 _active := FALSE;
 _writeAccessRequested := FALSE;
-_pulseTimer(IN := FALSE);]]></ST>
+_pulseTimer(IN := FALSE);
+_repeatTimer(IN := FALSE);]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="ExecuteStartAtMain" Id="{17ae3d24-962e-497b-851f-0390e1ce6a32}">
+      <Declaration><![CDATA[(*~
+	<docu>
+		<summary>
+			Start at main sequence of the tasks that move the program pointer to main and switch the motors on themselves.
+			Uses seven steps beginning at inFirstStep. The program must be stopped. Returns TRUE when the program runs
+			from main and write access has been released; _progress is then inFirstStep + 7.
+			The 'Start at main' pulse is sent again every second until the program runs. _blink must be called by the task.
+		</summary>
+	</docu>
+~*)
+METHOD PROTECTED ExecuteStartAtMain : BOOL
+VAR_INPUT
+	inFirstStep : INT;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[ExecuteStartAtMain := FALSE;
+
+// AX step 0: waiting for AutoOn to be on and CycleOn to be off
+IF _progress = inFirstStep THEN
+	ReleaseStopCommands();
+	_varInfo := __VARINFO(inoStatus.State.AutoOn);
+	THIS^.Messenger.OnCondition(_infoTimer.Q AND NOT inoStatus.State.AutoOn).Warning(_sb.Clear().Append('<#Waiting for Auto signal! #>').Append(_varInfo.Symbol).ToString());
+	_varInfo := __VARINFO(inoStatus.State.CycleOn);
+	THIS^.Messenger.OnCondition(_infoTimer.Q AND inoStatus.State.CycleOn).Warning(_sb.Clear().Append('<#Waiting for program to be stopped! #>').Append(_varInfo.Symbol).ToString());
+	IF inoStatus.State.AutoOn AND NOT inoStatus.State.CycleOn THEN
+		_progress := _progress + 1;
+	END_IF
+END_IF
+
+// AX step 1: acknowledging the robot error
+IF _progress = inFirstStep + 1 THEN
+	Messenger.Debug('<#Robot Error Reset#>');
+	inoControl.ResetError := inoStatus.State.Error AND _blink.outQ;
+	IF NOT inoStatus.State.Error THEN
+		inoControl.ResetError := FALSE;
+		_progress := _progress + 1;
+	END_IF
+END_IF
+
+// AX step 2: acknowledging the emergency stop
+IF _progress = inFirstStep + 2 THEN
+	Messenger.Debug('<#Robot Emergency Stop Reset#>');
+	inoControl.ResetEmgStop := inoStatus.State.EmgStop AND _blink.outQ;
+	IF NOT inoStatus.State.EmgStop THEN
+		inoControl.ResetEmgStop := FALSE;
+		_progress := _progress + 1;
+	END_IF
+END_IF
+
+// AX step 3: write access. A new robot error sends the sequence back to the acknowledge step.
+IF _progress = inFirstStep + 3 THEN
+	IF inoStatus.State.Error THEN
+		_progress := inFirstStep + 1;
+	ELSIF AcquireWriteAccess() THEN
+		_progress := _progress + 1;
+	END_IF
+END_IF
+
+// AX step 4: motors on
+IF _progress = inFirstStep + 4 THEN
+	IF MotorsOn() THEN
+		_pulseTimer(IN := FALSE);
+		_repeatTimer(IN := FALSE);
+		_progress := _progress + 1;
+	END_IF
+END_IF
+
+// AX step 5: 'Start at main' pulse, waiting for CycleOn to be on. The pulse is sent again every second until the program runs.
+IF _progress = inFirstStep + 5 THEN
+	inoControl.StartAtMain := Pulse();
+	_varInfo := __VARINFO(inoStatus.State.CycleOn);
+	THIS^.Messenger.OnCondition(_infoTimer.Q AND NOT inoStatus.State.CycleOn).Warning(_sb.Clear().Append('<#Waiting for program running signal! #>').Append(_varInfo.Symbol).ToString());
+	IF inoStatus.State.CycleOn AND NOT inoControl.StartAtMain THEN
+		_repeatTimer(IN := FALSE);
+		_progress := _progress + 1;
+	ELSE
+		_repeatTimer(IN := NOT inoControl.StartAtMain AND NOT inoStatus.State.CycleOn, PT := T#1S);
+		IF _repeatTimer.Q THEN
+			_pulseTimer(IN := FALSE);
+			_repeatTimer(IN := FALSE);
+		END_IF
+	END_IF
+END_IF
+
+// AX step 6: releasing the write access
+IF _progress = inFirstStep + 6 THEN
+	IF ReleaseWriteAccess() THEN
+		_progress := _progress + 1;
+		ExecuteStartAtMain := TRUE;
+	END_IF
+END_IF]]></ST>
       </Implementation>
     </Method>
     <Method Name="MotorsOn" Id="{d29d901c-f336-4f66-91a0-749bb0a4f164}">
@@ -149,8 +248,7 @@ _pulseTimer(IN := FALSE);]]></ST>
 	<docu>
 		<summary>
 			Switches the motors on. Returns TRUE when the controller reports the motors on state.
-			Motors On does not need write access, but the safety circuit must be closed and the controller must not be in guard stop
-			(a guard stop can be left only by a safety reset, not by the PLC). _blink must be called by the task.
+			Motors On does not need write access, but the safety circuit must be closed. _blink must be called by the task.
 		</summary>
 	</docu>
 ~*)
@@ -167,10 +265,6 @@ ELSIF NOT inoStatus.State.SafetyOk THEN
 	inoControl.MotorOn := FALSE;
 	_varInfo := __VARINFO(inoStatus.State.SafetyOk);
 	THIS^.Messenger.OnCondition(_infoTimer.Q).Warning(_sb.Clear().Append('<#Waiting for safety circuit to be closed! #>').Append(_varInfo.Symbol).ToString());
-ELSIF NOT inoStatus.State.ResetState THEN
-	inoControl.MotorOn := FALSE;
-	_varInfo := __VARINFO(inoStatus.State.ResetState);
-	THIS^.Messenger.OnCondition(_infoTimer.Q).Warning(_sb.Clear().Append('<#Safety reset is required on the robot controller! #>').Append(_varInfo.Symbol).ToString());
 ELSE
 	inoControl.MotorOn := _blink.outQ;
 	_varInfo := __VARINFO(inoStatus.State.MotorOnState);

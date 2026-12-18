@@ -112,8 +112,15 @@ STRUCT
 
 
 	{attribute  addProperty Name "<#Coordinates#>"}     
-	Coordinates : TcoAbstractions.TcoRoboticsCoordinates; 		
-	
+	Coordinates : TcoAbstractions.TcoRoboticsCoordinates;
+
+	// Permission for the robot to enter a zone: TRUE = the robot may enter the zone of that index (bytes 44..47, index = bit number).
+	// Written by the application (SetZoneEntryAllowed); the component only sends it.
+	// Shown by the Zones tab of the service view, not by the generic panels.
+	{attribute clr [RenderIgnore()]}
+	{attribute addProperty Name "<#Zone entry allowed#>"}
+	ZoneEntryAllowed : ARRAY[0..31] OF BOOL;
+
 END_STRUCT
 END_TYPE
 ]]></Declaration>

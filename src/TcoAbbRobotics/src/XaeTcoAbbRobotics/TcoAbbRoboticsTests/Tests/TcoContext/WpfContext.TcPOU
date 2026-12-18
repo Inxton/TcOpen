@@ -24,6 +24,18 @@ VAR
     {attribute addProperty Name "Start sequence"}
     _sequence2Task 	: SequenceTask(THIS^);
 	_enable: BOOL;
+
+	_sequence3     : TcoCore.TcoSequence(THIS^, eRestoreMode.None);
+    _observer3       : TcoCore.TcoSequencerObserver(THIS^);
+    {attribute addProperty Name "Start sequence"}
+    _sequence3Task 	: SequenceTask(THIS^);
+	// RW8 example signals of the application, set them from the sandbox
+	{attribute addProperty Name "Door closed"}
+	_rw8DoorClosed : BOOL := TRUE;
+	{attribute addProperty Name "Zone 1 entry allowed"}
+	_rw8Zone1EntryAllowed : BOOL := TRUE;
+	{attribute addProperty Name "Master mode"}
+	_rw8MasterMode : BYTE;
 END_VAR
 ]]></Declaration>
     <Implementation>
@@ -56,19 +68,37 @@ _robot1(
 _robot2(
     inoData := GVL.Robot2);
 
+//*************RW8 EXAMPLE: CALLS MADE IN EVERY CYCLE, BEFORE THE COMPONENT************
+// the mode of the master sequence; a change with an unfinished movement discards the movement
+_robot3.ResetProgramPointerOnModeChange(_rw8MasterMode);
+// the permission to enter the zone, written with the conditions of the zone
+_robot3.SetZoneEntryAllowed(inZone := 1, inAllowed := _rw8Zone1EntryAllowed);
+// stop without a task for as long as the condition holds
+_robot3.StopMovementsWhen(inCondition := NOT _rw8DoorClosed, inStopType := eTcoRoboticsStopType.Quick);
+_robot3.StopMovementsWhenWithMessage(inCondition := _robot3.CheckZoneViolation(1),
+									 inStopType := eTcoRoboticsStopType.Soft,
+									 inMessage := 'Robot is in zone 1 and the zone is not allowed.',
+									 inLevel := TcoCore.eMessageCategory.Warning);
+
 _robot3(
     inoData := GVL.Robot3);
 
-_sequence1Task.Enabled := NOT _sequence2Task.Busy;
+_sequence1Task.Enabled := NOT _sequence2Task.Busy AND NOT _sequence3Task.Busy;
 _sequence1Task(Sequence := _sequence1);
 IF(_sequence1Task.Execute())THEN
 	Sequence1();
 END_IF;
 
-_sequence2Task.Enabled := NOT _sequence1Task.Busy;
+_sequence2Task.Enabled := NOT _sequence1Task.Busy AND NOT _sequence3Task.Busy;
 _sequence2Task(Sequence := _sequence2);
 IF(_sequence2Task.Execute())THEN
 	Sequence2();
+END_IF;
+
+_sequence3Task.Enabled := NOT _sequence1Task.Busy AND NOT _sequence2Task.Busy;
+_sequence3Task(Sequence := _sequence3);
+IF(_sequence3Task.Execute())THEN
+	Sequence3();
 END_IF;]]></ST>
       </Implementation>
     </Method>
@@ -557,6 +587,200 @@ IF (seq.Step(inStepID := seq.RESTORE_STEP_ID,
     //--------------------------------------------------------	
     	seq.CompleteSequence();
     //--------------------------------------------------------			
+END_IF;
+
+seq.Close();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Sequence3" Id="{3f6a1c52-8d47-4b1e-9a63-5c2e7d914b08}">
+      <Declaration><![CDATA[(*~
+	<docu>
+		<summary>
+			Example of TcoAbbRW_v_8_2_x (OmniCore, RobotWare 8.2) in a sequence.
+			The calls made in every cycle (ResetProgramPointerOnModeChange, SetZoneEntryAllowed, StopMovementsWhen) are in Main.
+		</summary>
+	</docu>
+~*)
+METHOD Sequence3
+VAR
+    seq    : REFERENCE TO TcoCore.TcoSequence;
+    answer : TcoCore.eDialogAnswer;
+	_param: TcoRoboticsMovementsParams;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[seq REF= _sequence3;
+
+seq.Open();
+seq.Observer := _observer3;
+
+IF (seq.Step(inStepID := 0,
+    inEnabled := TRUE,
+    inStepDescription := 'READY TO START')) THEN
+    //--------------------------------------------------------
+	answer := _dialog
+			.Show()
+			.WithType(eDialogType.Question)
+			.WithCaption('Ready to go?')
+			.WithText('Do you really want to start movements? Do we go ahead?')
+			.WithYesNo().Answer;
+
+	 IF (answer = TcoCore.eDialogAnswer.Yes) THEN
+		seq.CompleteStep();
+	 ELSIF(answer = TcoCore.eDialogAnswer.No) THEN
+		_sequence3Task.Restore();
+	 END_IF;
+    //--------------------------------------------------------
+END_IF;
+
+IF (seq.Step(inStepID := 10,
+    inEnabled := TRUE,
+    inStepDescription := 'RESTORE')) THEN
+//--------------------------------------------------------
+	_robot3.Restore();
+	seq.CompleteStep();
+//--------------------------------------------------------
+END_IF;
+
+IF (seq.Step(inStepID := 20,
+    inEnabled := TRUE,
+    inStepDescription := 'STOP MOVEMENTS AND PROGRAM')) THEN
+//--------------------------------------------------------
+	IF _robot3.StopMovementsAndProgram(inStopType:=eTcoRoboticsStopType.Soft).Done THEN
+		seq.CompleteStep();
+	END_IF
+//--------------------------------------------------------
+END_IF;
+
+IF (seq.Step(inStepID := 30,
+    inEnabled := TRUE,
+    inStepDescription := 'RESET ALL OUTPUTS')) THEN
+//--------------------------------------------------------
+	// clears every command sent to the robot, ZoneEntryAllowed stays as the application wrote it
+	IF _robot3.ResetAllOutputs().Done THEN
+		seq.CompleteStep();
+	END_IF
+//--------------------------------------------------------
+END_IF;
+
+IF (seq.Step(inStepID := 40,
+    inEnabled := TRUE,
+    inStepDescription := 'START MOTORS AND PROGRAM')) THEN
+//--------------------------------------------------------
+	// resets the error, takes write access, switches the motors on, starts the program and releases write access
+	IF _robot3.StartMotorsAndProgram().Done THEN
+		seq.CompleteStep();
+	END_IF;
+//--------------------------------------------------------
+END_IF;
+
+IF (seq.Step(inStepID := 50,
+    inEnabled := TRUE,
+    inStepDescription := 'START MOVEMENTS')) THEN
+//--------------------------------------------------------
+	// opening the door (StopMovementsWhen in Main) stops the robot; the task stays busy and
+	// the movement completes once the application starts the motors and the program again
+	_param.ActionNo:=100;
+	_param.GlobalSpeed:=100;
+	IF _robot3.StartMovements(inData:=_param).Done THEN
+		seq.CompleteStep();
+	END_IF
+//--------------------------------------------------------
+END_IF;
+
+IF (seq.Step(inStepID := 60,
+    inEnabled := TRUE,
+    inStepDescription := 'START ANOTHER MOVEMENTS')) THEN
+//--------------------------------------------------------
+	_param.ActionNo:=1;
+	_param.GlobalSpeed:=90;
+	IF _robot3.StartMovements(inData:=_param).Done THEN
+		seq.CompleteStep();
+	END_IF
+//--------------------------------------------------------
+END_IF;
+
+IF (seq.Step(inStepID := 500,
+    inEnabled := TRUE,
+    inStepDescription := 'EXAMPLE OF MOVEMENT DISCARDED')) THEN
+//    --------------------------------------------------------
+	answer := _dialog
+			.Show()
+			.WithType(eDialogType.Question)
+			.WithCaption('Discard movement?')
+			.WithText('Do you want to start movements and discard it?')
+			.WithYesNo().Answer;
+
+	 IF (answer = TcoCore.eDialogAnswer.Yes) THEN
+		seq.CompleteStep();
+	 ELSIF(answer = TcoCore.eDialogAnswer.No) THEN
+		_sequence3Task.Restore();
+	 END_IF;
+//    --------------------------------------------------------
+END_IF;
+
+IF (seq.Step(inStepID := 525,
+    inEnabled := TRUE,
+    inStepDescription := 'MOVEMENT RUNNING, WAITING FOR THE DISCARD')) THEN
+//    --------------------------------------------------------
+	answer := _dialog
+			.Show()
+			.WithType(eDialogType.Question)
+			.WithCaption('Movement running')
+			.WithText('Do you want to discard the movement?')
+			.WithYesNo().Answer;
+
+	_param.ActionNo:=100;
+	_param.GlobalSpeed:=20;
+
+	IF (answer = TcoCore.eDialogAnswer.Yes) THEN
+		seq.CompleteStep();
+	ELSIF(answer = TcoCore.eDialogAnswer.No) THEN
+		_sequence3Task.Restore();
+	ELSIF _robot3.StartMovements(inData:=_param).Done THEN
+		// the movement finished, nothing to discard
+		seq.RequestStep(600);
+	END_IF;
+//    --------------------------------------------------------
+END_IF;
+
+IF (seq.Step(inStepID := 550,
+    inEnabled := TRUE,
+    inStepDescription := 'DISCARD MOVEMENT')) THEN
+//    --------------------------------------------------------
+	// aborts the movement task, stops the movement and the program and starts the program from main,
+	// so the robot never finishes the movement; the same task starts on a change of _rw8MasterMode
+	IF _robot3.DiscardMovement().Done THEN
+		seq.CompleteStep();
+	END_IF
+//    --------------------------------------------------------
+END_IF;
+
+IF (seq.Step(inStepID := 600,
+    inEnabled := TRUE,
+    inStepDescription := 'ASKING FOR RESTORING')) THEN
+//    --------------------------------------------------------
+	answer := _dialog
+			.Show()
+			.WithType(eDialogType.Question)
+			.WithCaption('Question?')
+			.WithText('Do you want to restore TcoAbbRW component?')
+			.WithYesNo().Answer;
+
+	 IF (answer = TcoCore.eDialogAnswer.Yes) THEN
+		_robot3.Restore();
+		seq.CompleteStep();
+	 ELSIF(answer = TcoCore.eDialogAnswer.No) THEN
+		_sequence3Task.Restore();
+	 END_IF;
+//    --------------------------------------------------------
+END_IF;
+
+IF (seq.Step(inStepID := seq.RESTORE_STEP_ID,
+    inEnabled := TRUE,
+    inStepDescription := 'RETURN TO THE START OF THE SEQUENCE')) THEN
+    //--------------------------------------------------------
+    	seq.CompleteSequence();
+    //--------------------------------------------------------
 END_IF;
 
 seq.Close();]]></ST>

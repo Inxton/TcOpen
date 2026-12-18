@@ -489,9 +489,6 @@
   <data name="___Remote_access__" xml:space="preserve">
     <value>Fernzugriff</value>
   </data>
-  <data name="___Reset_state__" xml:space="preserve">
-    <value>Reset-Zustand</value>
-  </data>
   <data name="___In_area_1__" xml:space="preserve">
     <value>Im Bereich 1</value>
   </data>
@@ -588,10 +585,52 @@
   <data name="___Waiting_for_safety_circuit_to_be_closed____" xml:space="preserve">
     <value>Warten auf das Schließen des Sicherheitskreises! </value>
   </data>
-  <data name="___Safety_reset_is_required_on_the_robot_controller____" xml:space="preserve">
-    <value>An der Robotersteuerung ist ein Sicherheitsreset erforderlich! </value>
-  </data>
   <data name="___Waiting_for_write_access_to_be_released____" xml:space="preserve">
     <value>Warten auf die Freigabe des Schreibzugriffs! </value>
+  </data>
+  <data name="___Waiting_for_the_stop_to_be_released___" xml:space="preserve">
+    <value>Warten auf die Freigabe des Stopps.</value>
+  </data>
+  <data name="___Discarding_the_unfinished_movement_was_aborted__while_not_yet_completed___" xml:space="preserve">
+    <value>Das Verwerfen der unvollendeten Bewegung wurde vor dem Abschluss abgebrochen!</value>
+  </data>
+  <data name="___Unfinished_movement_was_discarded_successfully___" xml:space="preserve">
+    <value>Die unvollendete Bewegung wurde erfolgreich verworfen.</value>
+  </data>
+  <data name="___Discarding_the_unfinished_movement_finished_with_error___" xml:space="preserve">
+    <value>Das Verwerfen der unvollendeten Bewegung wurde mit Fehler beendet.</value>
+  </data>
+  <data name="___Discarding_the_unfinished_movement_started___" xml:space="preserve">
+    <value>Verwerfen der unvollendeten Bewegung gestartet.</value>
+  </data>
+  <data name="___Reset_all_outputs_was_aborted__while_not_yet_completed___" xml:space="preserve">
+    <value>Das Zurücksetzen aller Ausgänge wurde vor dem Abschluss abgebrochen!</value>
+  </data>
+  <data name="___Reset_all_outputs_was_completed_successfully___" xml:space="preserve">
+    <value>Das Zurücksetzen aller Ausgänge wurde erfolgreich abgeschlossen.</value>
+  </data>
+  <data name="___Reset_all_outputs_finished_with_error___" xml:space="preserve">
+    <value>Das Zurücksetzen aller Ausgänge wurde mit Fehler beendet.</value>
+  </data>
+  <data name="___Reset_all_outputs_started___" xml:space="preserve">
+    <value>Zurücksetzen aller Ausgänge gestartet.</value>
+  </data>
+  <data name="___Discard_unfinished_movement__" xml:space="preserve">
+    <value>Unvollendete Bewegung verwerfen</value>
+  </data>
+  <data name="___Reset_all_outputs__" xml:space="preserve">
+    <value>Alle Ausgänge zurücksetzen</value>
+  </data>
+  <data name="___The_robot_is_in_a_zone_that_is_not_allowed__Zone____" xml:space="preserve">
+    <value>Der Roboter befindet sich in einer nicht freigegebenen Zone! Zone: </value>
+  </data>
+  <data name="___The_application_requests_a_stop_of_the_movements___" xml:space="preserve">
+    <value>Die Anwendung fordert das Anhalten der Bewegungen an.</value>
+  </data>
+  <data name="___Zone_entry_allowed__" xml:space="preserve">
+    <value>Zoneneintritt freigegeben</value>
+  </data>
+  <data name="___Free_zones__" xml:space="preserve">
+    <value>Freie Zonen</value>
   </data>
 </root>

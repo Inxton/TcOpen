@@ -177,6 +177,39 @@
   <data name="___Safety_circuit_open__" xml:space="preserve">
     <value>Safety circuit open</value>
   </data>
+  <data name="____Waiting_for_signal____" xml:space="preserve">
+    <value> Waiting for signal: </value>
+  </data>
+  <data name="____is_OFF___" xml:space="preserve">
+    <value> is OFF </value>
+  </data>
+  <data name="___Waiting_for_the_stop_to_be_released___" xml:space="preserve">
+    <value>Waiting for the stop to be released.</value>
+  </data>
+  <data name="___Discarding_the_unfinished_movement_was_aborted__while_not_yet_completed___" xml:space="preserve">
+    <value>Discarding the unfinished movement was aborted, while not yet completed!</value>
+  </data>
+  <data name="___Unfinished_movement_was_discarded_successfully___" xml:space="preserve">
+    <value>Unfinished movement was discarded successfully.</value>
+  </data>
+  <data name="___Discarding_the_unfinished_movement_finished_with_error___" xml:space="preserve">
+    <value>Discarding the unfinished movement finished with error.</value>
+  </data>
+  <data name="___Discarding_the_unfinished_movement_started___" xml:space="preserve">
+    <value>Discarding the unfinished movement started.</value>
+  </data>
+  <data name="___Reset_all_outputs_was_aborted__while_not_yet_completed___" xml:space="preserve">
+    <value>Reset all outputs was aborted, while not yet completed!</value>
+  </data>
+  <data name="___Reset_all_outputs_was_completed_successfully___" xml:space="preserve">
+    <value>Reset all outputs was completed successfully.</value>
+  </data>
+  <data name="___Reset_all_outputs_finished_with_error___" xml:space="preserve">
+    <value>Reset all outputs finished with error.</value>
+  </data>
+  <data name="___Reset_all_outputs_started___" xml:space="preserve">
+    <value>Reset all outputs started.</value>
+  </data>
   <data name="___Waiting_for_Auto_signal____" xml:space="preserve">
     <value>Waiting for Auto signal! </value>
   </data>
@@ -279,9 +312,6 @@
   <data name="___Start_program_started___" xml:space="preserve">
     <value>Start program started.</value>
   </data>
-  <data name="____Waiting_for_signal____" xml:space="preserve">
-    <value> Waiting for signal: </value>
-  </data>
   <data name="___Stop_motors_was_aborted__while_not_yet_completed___" xml:space="preserve">
     <value>Stop motors was aborted, while not yet completed!</value>
   </data>
@@ -293,9 +323,6 @@
   </data>
   <data name="___Stop_motors_started___" xml:space="preserve">
     <value>Stop motors started.</value>
-  </data>
-  <data name="____is_OFF___" xml:space="preserve">
-    <value> is OFF </value>
   </data>
   <data name="___Stop_movements_and_program_was_aborted__while_not_yet_completed___" xml:space="preserve">
     <value>Stop movements and program was aborted, while not yet completed!</value>
@@ -345,11 +372,20 @@
   <data name="___Waiting_for_safety_circuit_to_be_closed____" xml:space="preserve">
     <value>Waiting for safety circuit to be closed! </value>
   </data>
-  <data name="___Safety_reset_is_required_on_the_robot_controller____" xml:space="preserve">
-    <value>Safety reset is required on the robot controller! </value>
-  </data>
   <data name="___Waiting_for_write_access_to_be_released____" xml:space="preserve">
     <value>Waiting for write access to be released! </value>
+  </data>
+  <data name="___Discard_unfinished_movement__" xml:space="preserve">
+    <value>Discard unfinished movement</value>
+  </data>
+  <data name="___Reset_all_outputs__" xml:space="preserve">
+    <value>Reset all outputs</value>
+  </data>
+  <data name="___The_robot_is_in_a_zone_that_is_not_allowed__Zone____" xml:space="preserve">
+    <value>The robot is in a zone that is not allowed! Zone: </value>
+  </data>
+  <data name="___The_application_requests_a_stop_of_the_movements___" xml:space="preserve">
+    <value>The application requests a stop of the movements.</value>
   </data>
   <data name="___Waiting_program_pointer_changed____" xml:space="preserve">
     <value>Waiting program pointer changed! </value>
@@ -585,13 +621,16 @@
   <data name="___Write_access__" xml:space="preserve">
     <value>Write access</value>
   </data>
+  <data name="___Zone_entry_allowed__" xml:space="preserve">
+    <value>Zone entry allowed</value>
+  </data>
   <data name="___Write_access_available__" xml:space="preserve">
     <value>Write access available</value>
   </data>
   <data name="___Remote_access__" xml:space="preserve">
     <value>Remote access</value>
   </data>
-  <data name="___Reset_state__" xml:space="preserve">
-    <value>Reset state</value>
+  <data name="___Free_zones__" xml:space="preserve">
+    <value>Free zones</value>
   </data>
 </root>

@@ -59,19 +59,6 @@ STRUCT
 	{attribute addProperty Name "<#Remote access#>"}
 	RemoteAccess : BOOL;
 
-	{attribute addProperty Name "<#Reset state#>"}
-	ResetState : BOOL;
-
-
-
-	
-
-	
-	{attribute addProperty Name "<#In area 1#>"}
-	InArea_1 : BOOL;
-
-	{attribute addProperty Name "<#In area 2#>"}
-	InArea_2 : BOOL;
 
 
 	{attribute addProperty Name "<#In position 1#>"}
@@ -169,9 +156,16 @@ STRUCT
 	UserSpecSpeed2 : DINT;
 	
 	{attribute  addProperty Name "<#Coordinates#>"}     
-	Coordinates : TcoAbstractions.TcoRoboticsCoordinates; 		
-	
-//	{attribute addProperty Name "<#Actual coordinates world#>"}     	
+	Coordinates : TcoAbstractions.TcoRoboticsCoordinates;
+
+	// Free zones: TRUE = the robot is not in the zone of that index, FALSE = the robot is in it (bytes 44..47, index = bit number).
+	// A robot that does not communicate reads as being in every zone.
+	// Shown by the Zones tab of the service view, not by the generic panels.
+	{attribute clr [RenderIgnore()]}
+	{attribute addProperty Name "<#Free zones#>"}
+	ZoneFree : ARRAY[0..31] OF BOOL;
+
+//	{attribute addProperty Name "<#Actual coordinates world#>"}
 //	CoordinatesWorld :TcoAbstractions.TcoRoboticsCoordinates; 		
 //
 //	{attribute addProperty Name "<#Actual coordinates workobject tool#>"}     	

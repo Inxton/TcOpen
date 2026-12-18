@@ -117,6 +117,9 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="AdditionalTasks" xml:space="preserve">
+    <value>Další úlohy</value>
+  </data>
   <data name="KeyNotInAuto" xml:space="preserve">
     <value>Klíč ne v auto</value>
   </data>
@@ -137,5 +140,23 @@
   </data>
   <data name="SafetyOk" xml:space="preserve">
     <value>Bezpečnost v pořádku</value>
+  </data>
+  <data name="Zone" xml:space="preserve">
+    <value>Zóna</value>
+  </data>
+  <data name="ZoneEntryAllowed" xml:space="preserve">
+    <value>Vstup povolen</value>
+  </data>
+  <data name="ZoneFree" xml:space="preserve">
+    <value>Volná</value>
+  </data>
+  <data name="ZoneViolation" xml:space="preserve">
+    <value>Narušení</value>
+  </data>
+  <data name="Zones" xml:space="preserve">
+    <value>Zóny</value>
+  </data>
+  <data name="ZonesNote" xml:space="preserve">
+    <value>Pouze zobrazení. Povolení vstupu zapisuje aplikace. Signály zón nejsou bezpečnostní funkce.</value>
   </data>
 </root>
