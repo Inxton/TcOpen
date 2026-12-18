@@ -70,6 +70,31 @@
 
                 <vortex:RenderableContentControl Margin="5" DataContext="{Binding _restoreTask }" PresentationType="Base" />
 
+                <!-- Zones: only for a component with zones (HasZones). Opens the window with the zone table;
+                     red, with the numbers of the violated zones, while a zone is violated. -->
+                <Button Margin="5"
+                        VerticalAlignment="Center"
+                        DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType={x:Type local:TcoAbbRoboticsBaseServiceView}}}"
+                        Command="{Binding ShowZonesCommand}"
+                        Visibility="{Binding HasZones, Converter={vortex:BooleanToVisibilityConverter}}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignRaisedDarkButton}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsAnyZoneViolated}" Value="True">
+                                    <Setter Property="Background" Value="{StaticResource Errors}" />
+                                    <Setter Property="BorderBrush" Value="{StaticResource Errors}" />
+                                    <Setter Property="Foreground" Value="{StaticResource OnErrors}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                    <StackPanel Orientation="Horizontal">
+                        <materialdesign:PackIcon Kind="AlertBox" Margin="0,0,4,0" VerticalAlignment="Center" Visibility="{Binding IsAnyZoneViolated, Converter={vortex:BooleanToVisibilityConverter}}" />
+                        <TextBlock VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Text="{x:Static p:strings.Zones}" />
+                        <TextBlock Margin="4,0,0,0" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Text="{Binding ViolatedZones}" />
+                    </StackPanel>
+                </Button>
+
             </WrapPanel>
 
 
@@ -144,7 +169,18 @@
                         <GroupBox Padding="10" Header="{Binding _control.AttributeName}">
                             <vortex:RenderableContentControl  DataContext="{Binding _control}" PresentationType="ControlSlim" />
                         </GroupBox>
-          
+
+                        <!-- Additional tasks: collapsed when the component has none of them (HasAdditionalTasks). -->
+                        <GroupBox Padding="10"
+                                  DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType={x:Type local:TcoAbbRoboticsBaseServiceView}}}"
+                                  Header="{x:Static p:strings.AdditionalTasks}"
+                                  Visibility="{Binding HasAdditionalTasks, Converter={vortex:BooleanToVisibilityConverter}}">
+                            <WrapPanel Orientation="Vertical">
+                                <vortex:RenderableContentControl Margin="5" DataContext="{Binding DiscardMovementTask}" />
+                                <vortex:RenderableContentControl Margin="5" DataContext="{Binding ResetAllOutputsTask}" />
+                            </WrapPanel>
+                        </GroupBox>
+
 
                     
           

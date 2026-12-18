@@ -61,6 +61,15 @@ namespace TcOpen.Inxton.TcoAbbRobotics.Wpf.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Additional tasks.
+        /// </summary>
+        public static string AdditionalTasks {
+            get {
+                return ResourceManager.GetString("AdditionalTasks", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Key not in Auto.
         /// </summary>
         public static string KeyNotInAuto {
@@ -124,15 +133,6 @@ namespace TcOpen.Inxton.TcoAbbRobotics.Wpf.Properties {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Tasks.
-        /// </summary>
-        public static string Tasks {
-            get {
-                return ResourceManager.GetString("Tasks", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Zone.
         /// </summary>
         public static string Zone {
@@ -160,15 +160,6 @@ namespace TcOpen.Inxton.TcoAbbRobotics.Wpf.Properties {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Violation.
-        /// </summary>
-        public static string ZoneViolation {
-            get {
-                return ResourceManager.GetString("ZoneViolation", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Zones.
         /// </summary>
         public static string Zones {
@@ -178,11 +169,20 @@ namespace TcOpen.Inxton.TcoAbbRobotics.Wpf.Properties {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Display only. The application writes the entry permissions. The zone signals are not a safety function.
+        ///   Looks up a localized string similar to Display only. The application writes the entry permissions. The zone signals are not a safety function..
         /// </summary>
         public static string ZonesNote {
             get {
                 return ResourceManager.GetString("ZonesNote", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Violation.
+        /// </summary>
+        public static string ZoneViolation {
+            get {
+                return ResourceManager.GetString("ZoneViolation", resourceCulture);
             }
         }
     }

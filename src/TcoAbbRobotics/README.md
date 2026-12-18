@@ -455,7 +455,9 @@ The robot reports the zones it is **not** in (`Status.State.ZoneFree[0..31]`, in
 
 Both are process interlocks for the robot program, not safety functions.
 
-The service view shows the zones on the **Zones** tab: one row per zone with the lamps *Entry allowed* (what the PLC sends), *Free* (what the robot reports) and *Violation*. The tab is display only. The view computes the violation itself for every zone (not free and not allowed), so it is shown also when the application does not call `CheckZoneViolation`; each violated zone is also listed in a red badge above the component. The two arrays are hidden from the generic status and control panels (`RenderIgnore`).
+The service view has a **Zones** button in the header of the component. It opens a separate window with the zone table: one row per zone with the lamps *Entry allowed* (what the PLC sends), *Free* (what the robot reports) and *Violation*. The window is display only and does not block the service view; a second click brings the open window to the front. The view computes the violation itself for every zone (not free and not allowed), so it is shown also when the application does not call `CheckZoneViolation`; while a zone is violated the button is red and lists the numbers of the violated zones. The two arrays are hidden from the generic status and control panels (`RenderIgnore`).
+
+The discard movement and reset all outputs tasks are in the **Additional tasks** group of the service view. The button and the group belong to the view shared by all ABB components; they are collapsed for a component without zones or without these tasks (`TcoIrc5_v_1_x_x`, `TcoOmnicore_v_1_x_x`).
 
 ### Change of the master mode - `ResetProgramPointerOnModeChange`, `DiscardMovement`
 

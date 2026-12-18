@@ -15,109 +15,6 @@
         <local:TcoAbbRW_v_8_2_xServiceViewModel />
     </d:UserControl.DataContext>
 
-    <UserControl.Resources>
-        <!-- Lamp of a zone signal: grey when off. Grey and blue are plain colours: the theme has no brush for them. -->
-        <Style x:Key="ZoneLamp" TargetType="Ellipse">
-            <Setter Property="Width" Value="14" />
-            <Setter Property="Height" Value="14" />
-            <Setter Property="HorizontalAlignment" Value="Center" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Fill" Value="LightGray" />
-        </Style>
-
-        <!-- One row of the zone table. Display only: the application writes the permissions. -->
-        <DataTemplate x:Key="ZoneRow">
-            <Grid Margin="0,2">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition SharedSizeGroup="ZoneNumber" />
-                    <ColumnDefinition SharedSizeGroup="ZoneEntryAllowed" />
-                    <ColumnDefinition SharedSizeGroup="ZoneFree" />
-                    <ColumnDefinition SharedSizeGroup="ZoneViolation" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Margin="8,0" HorizontalAlignment="Right" VerticalAlignment="Center" FontFamily="Consolas" Text="{Binding Number}" />
-                <Ellipse Grid.Column="1" Margin="8,0">
-                    <Ellipse.Style>
-                        <Style TargetType="Ellipse" BasedOn="{StaticResource ZoneLamp}">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding EntryAllowed.Cyclic}" Value="True">
-                                    <Setter Property="Fill" Value="{StaticResource Notification}" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Ellipse.Style>
-                </Ellipse>
-                <Ellipse Grid.Column="2" Margin="8,0">
-                    <Ellipse.Style>
-                        <Style TargetType="Ellipse" BasedOn="{StaticResource ZoneLamp}">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding Free.Cyclic}" Value="True">
-                                    <Setter Property="Fill" Value="DodgerBlue" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Ellipse.Style>
-                </Ellipse>
-                <!-- Violation: the robot is in the zone (not free) and the entry is not allowed. -->
-                <Ellipse Grid.Column="3" Margin="8,0">
-                    <Ellipse.Style>
-                        <Style TargetType="Ellipse" BasedOn="{StaticResource ZoneLamp}">
-                            <Setter Property="Fill" Value="{StaticResource Errors}" />
-                            <Setter Property="Visibility" Value="Hidden" />
-                            <Style.Triggers>
-                                <MultiDataTrigger>
-                                    <MultiDataTrigger.Conditions>
-                                        <Condition Binding="{Binding Free.Cyclic}" Value="False" />
-                                        <Condition Binding="{Binding EntryAllowed.Cyclic}" Value="False" />
-                                    </MultiDataTrigger.Conditions>
-                                    <Setter Property="Visibility" Value="Visible" />
-                                </MultiDataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Ellipse.Style>
-                </Ellipse>
-            </Grid>
-        </DataTemplate>
-
-        <!-- Header of the zone table; shares the column widths with the rows. -->
-        <DataTemplate x:Key="ZoneHeader">
-            <Grid Margin="0,2">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition SharedSizeGroup="ZoneNumber" />
-                    <ColumnDefinition SharedSizeGroup="ZoneEntryAllowed" />
-                    <ColumnDefinition SharedSizeGroup="ZoneFree" />
-                    <ColumnDefinition SharedSizeGroup="ZoneViolation" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Margin="8,0" HorizontalAlignment="Right" FontWeight="SemiBold" Text="{x:Static p:strings.Zone}" />
-                <TextBlock Grid.Column="1" Margin="8,0" HorizontalAlignment="Center" FontWeight="SemiBold" Text="{x:Static p:strings.ZoneEntryAllowed}" />
-                <TextBlock Grid.Column="2" Margin="8,0" HorizontalAlignment="Center" FontWeight="SemiBold" Text="{x:Static p:strings.ZoneFree}" />
-                <TextBlock Grid.Column="3" Margin="8,0" HorizontalAlignment="Center" FontWeight="SemiBold" Text="{x:Static p:strings.ZoneViolation}" />
-            </Grid>
-        </DataTemplate>
-
-        <!-- Red badge of a violated zone, shown above the component. -->
-        <DataTemplate x:Key="ZoneViolationBadge">
-            <Border Margin="5,2" Padding="6,2" CornerRadius="3" Background="{StaticResource Errors}">
-                <Border.Style>
-                    <Style TargetType="Border">
-                        <Setter Property="Visibility" Value="Collapsed" />
-                        <Style.Triggers>
-                            <MultiDataTrigger>
-                                <MultiDataTrigger.Conditions>
-                                    <Condition Binding="{Binding Free.Cyclic}" Value="False" />
-                                    <Condition Binding="{Binding EntryAllowed.Cyclic}" Value="False" />
-                                </MultiDataTrigger.Conditions>
-                                <Setter Property="Visibility" Value="Visible" />
-                            </MultiDataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Border.Style>
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Foreground="{StaticResource OnErrors}" Text="{x:Static p:strings.ZoneViolation}" />
-                    <TextBlock Margin="4,0,0,0" Foreground="{StaticResource OnErrors}" Text="{Binding Number}" />
-                </StackPanel>
-            </Border>
-        </DataTemplate>
-    </UserControl.Resources>
 
     <StackPanel Grid.ColumnSpan="2" Orientation="Vertical">
 
@@ -125,41 +22,10 @@
 
                                 Foreground="{StaticResource OnErrors}" Background="{StaticResource Errors}" TextWrapping="WrapWithOverflow" Text="{Binding _status.State.EventId.Cyclic, Converter={local:TcoOmnicore_v_1_x_xEventsDescriptionConverter}}"></TextBlock>
 
-        <!-- One badge per violated zone; nothing is shown while no zone is violated. -->
-        <ItemsControl ItemsSource="{Binding Zones}" ItemTemplate="{StaticResource ZoneViolationBadge}">
-            <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <WrapPanel />
-                </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-        </ItemsControl>
 
+        <!-- Zones (button in the header) and the additional tasks are parts of the base view. -->
         <local:TcoAbbRoboticsBaseServiceView DataContext="{Binding }"></local:TcoAbbRoboticsBaseServiceView>
 
-        <TabControl Margin="5">
-            <TabItem Header="{x:Static p:strings.Zones}">
-                <StackPanel Margin="10" Orientation="Vertical">
-                    <TextBlock Margin="0,0,0,10" TextWrapping="Wrap" Text="{x:Static p:strings.ZonesNote}" />
-                    <!-- One row per zone; both blocks of 16 zones stand side by side. -->
-                    <WrapPanel Grid.IsSharedSizeScope="True">
-                        <StackPanel Margin="0,0,30,0" Orientation="Vertical">
-                            <ContentControl ContentTemplate="{StaticResource ZoneHeader}" />
-                            <ItemsControl ItemsSource="{Binding ZonesLeft}" ItemTemplate="{StaticResource ZoneRow}" />
-                        </StackPanel>
-                        <StackPanel Orientation="Vertical">
-                            <ContentControl ContentTemplate="{StaticResource ZoneHeader}" />
-                            <ItemsControl ItemsSource="{Binding ZonesRight}" ItemTemplate="{StaticResource ZoneRow}" />
-                        </StackPanel>
-                    </WrapPanel>
-                </StackPanel>
-            </TabItem>
-            <TabItem Header="{x:Static p:strings.Tasks}">
-                <WrapPanel Margin="10" DataContext="{Binding Component}">
-                    <vortex:RenderableContentControl Margin="5" DataContext="{Binding _discardMovementTask}" />
-                    <vortex:RenderableContentControl Margin="5" DataContext="{Binding _resetAllOutputsTask}" />
-                </WrapPanel>
-            </TabItem>
-        </TabControl>
 
     </StackPanel>
 
