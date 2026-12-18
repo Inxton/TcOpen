@@ -1,0 +1,195 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="TcoAbbRW_ResetAllOutputsTask_v_8_2_x" Id="{5398f4d5-cdb7-4a40-b50e-050f11c6058a}" SpecialFunc="None">
+    <Declaration><![CDATA[(*~
+	<docu>
+		<summary>
+			Clears every command sent to the robot. The action number is set to 255, the idle value of the movement handshake.
+			Control.ZoneEntryAllowed is left untouched: the application owns it and writes it every cycle.
+		</summary>
+	</docu>
+~*)
+FUNCTION_BLOCK TcoAbbRW_ResetAllOutputsTask_v_8_2_x EXTENDS TcoAbbRWTask_v_8_2_x
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[
+IF Execute() THEN
+	IF _progress = 0 THEN
+		IF CheckReferences() THEN
+			_progress := _progress + 1;
+		END_IF
+	END_IF
+
+	// AX step 0: clear every command. The action number goes to 255, the idle value of the handshake.
+	IF _progress = 1 THEN
+		ResetOutputs();
+		_progress := _progress + 1;
+	END_IF
+
+	// AX step 1: done
+	DoneWhen(_progress = 2);
+	CallTimers(TRUE);
+	THIS^.ThrowWhen(_errorTimer.Q);
+END_IF
+
+IF  THIS^.Error AND NOT _errorMessage.Pinned THEN
+	THIS^.Restore();
+END_IF]]></ST>
+    </Implementation>
+    <Method Name="FB_init" Id="{aa70d2e7-cfb9-4ce0-8eb7-1bd55b08a5b8}">
+      <Declaration><![CDATA[METHOD PUBLIC FB_init : BOOL
+VAR_INPUT
+    bInitRetains : BOOL; // if TRUE, the retain variables are initialized (warm start / cold start)
+    bInCopyCode : BOOL; // if TRUE, the instance afterwards gets moved into the copy code (online change)
+  	ParentObject : ITcoObject;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="OnAbort" Id="{3fd025bb-9555-41c7-bd53-0b6c91ed3233}">
+      <Declaration><![CDATA[(*~
+	<docu>
+		<summary>
+			Executes when task is aborted.
+		</summary>
+	</docu>
+~*)
+METHOD PROTECTED OnAbort
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF  __ISVALIDREF(inoStatus) THEN   THIS^.inoStatus.ActionDescription := '<#Reset all outputs was aborted, while not yet completed!#>';END_IF;
+Cleanup();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="OnDone" Id="{0ad49214-dc71-44f5-871a-5e8ee2d69754}">
+      <Declaration><![CDATA[(*~
+	<docu>
+		<summary>
+			Executes when task reaches the ```Done``` state .
+		</summary>
+	</docu>
+~*)
+METHOD PROTECTED OnDone
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF  __ISVALIDREF(inoStatus) THEN  THIS^.inoStatus.ActionDescription := '<#Reset all outputs was completed successfully.#>';END_IF;
+Cleanup();
+_progress:=0;
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="OnError" Id="{deb91dff-114d-4148-abd7-159e71da5ee9}">
+      <Declaration><![CDATA[(*~
+	<docu>
+		<summary>
+			Executes when task reaches the ```Error``` state.
+			<para>
+				Do not confuse with <see cref="PlcDocu.TcoCore.TcoTask.WhileError()"/>, that is called cyclically until '''Error''' state is left.
+			</para>
+		</summary>
+	</docu>
+~*)
+METHOD PROTECTED OnError
+
+VAR
+	description: STRING;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[description:= '<#Reset all outputs finished with error.#>';
+IF  __ISVALIDREF(inoStatus) THEN   THIS^.inoStatus.ActionDescription := description; END_IF;
+Cleanup();
+THIS^._errorMessage.Error(_sb.Clear().Append(description).Append(' To restore acknowledge this alarm.').ToString()).Pin();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="OnStart" Id="{162f2e45-d8c8-451d-85f7-80ef00c2b43f}">
+      <Declaration><![CDATA[METHOD PROTECTED OnStart
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF  __ISVALIDREF(inoStatus) THEN  THIS^.inoStatus.ActionDescription := '<#Reset all outputs started.#>'; END_IF;
+Activate();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="ResetOutputs" Id="{36b72cac-edf3-4602-8500-e7a42d22c45a}">
+      <Declaration><![CDATA[(*~
+	<docu>
+		<summary>
+			Clears every command sent to the robot and sets the action number to 255.
+			ZoneEntryAllowed is left untouched: the application owns it and writes it every cycle.
+		</summary>
+	</docu>
+~*)
+METHOD PROTECTED ResetOutputs
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF NOT __ISVALIDREF(inoControl) THEN
+	RETURN;
+END_IF
+
+inoControl.Interupt := FALSE;
+inoControl.WriteAccess := FALSE;
+inoControl.LoadAndStartProg := FALSE;
+inoControl.MotorOff := FALSE;
+inoControl.MotorOn := FALSE;
+inoControl.MotorOnAndStart := FALSE;
+inoControl.ResetEmgStop := FALSE;
+inoControl.ResetError := FALSE;
+
+inoControl.StartProgram := FALSE;
+inoControl.StartAtMain := FALSE;
+inoControl.StopProgram := FALSE;
+inoControl.QuickStop := FALSE;
+inoControl.SoftStop := FALSE;
+inoControl.StopCycle := FALSE;
+inoControl.StopInstruction := FALSE;
+inoControl.LimitSpeed := FALSE;
+
+inoControl.Tool_1_Retract := FALSE;
+inoControl.Tool_1_Extend := FALSE;
+inoControl.Tool_2_Retract := FALSE;
+inoControl.Tool_2_Extend := FALSE;
+inoControl.Tool_3_Retract := FALSE;
+inoControl.Tool_3_Extend := FALSE;
+inoControl.Tool_4_Retract := FALSE;
+inoControl.Tool_4_Extend := FALSE;
+
+inoControl.MasterMode := 0;
+inoControl.Zone := 0;
+inoControl.InPosition := 0;
+inoControl.ActionNo := 255;
+inoControl.GlobalSpeed := 0;
+inoControl.ToolNo := 0;
+inoControl.WorkobjectNo := 0;
+inoControl.PointNo := 0;
+inoControl.UserSpecSpeed1 := 0;
+inoControl.UserSpecSpeed2 := 0;
+
+inoControl.Coordinates.X := 0;
+inoControl.Coordinates.Y := 0;
+inoControl.Coordinates.Z := 0;
+inoControl.Coordinates.Rx := 0;
+inoControl.Coordinates.Ry := 0;
+inoControl.Coordinates.Rz := 0;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Restore" Id="{e463b7fc-f002-4fa8-8aa3-15e4d652ca7c}">
+      <Declaration><![CDATA[(*~
+	<docu>
+		<summary>
+			Restores this instance to the Ready state. Can be called explicitly or from within one of the restore mechanisms.
+			<para>
+				See also <see cref="PlcDocu.TcoCore.TcoTask.AutoRestorable()"/>
+			</para>
+		</summary>
+	</docu>
+~*)
+METHOD Restore : ITcoRestorable]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[SUPER^.Restore();
+]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

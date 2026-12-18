@@ -6,13 +6,15 @@
     xmlns:local="clr-namespace:TcoAbbRobotics"
     xmlns:materialdesign="http://materialdesigninxaml.net/winfx/xaml/themes"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    xmlns:vortex="http://vortex.mts/xaml" 
-    
+    xmlns:vortex="http://vortex.mts/xaml"
+    xmlns:p="clr-namespace:TcOpen.Inxton.TcoAbbRobotics.Wpf.Properties"
+
 
     mc:Ignorable="d">
     <d:UserControl.DataContext>
         <local:TcoAbbRW_v_8_2_xServiceViewModel />
     </d:UserControl.DataContext>
+
 
     <StackPanel Grid.ColumnSpan="2" Orientation="Vertical">
 
@@ -20,7 +22,10 @@
 
                                 Foreground="{StaticResource OnErrors}" Background="{StaticResource Errors}" TextWrapping="WrapWithOverflow" Text="{Binding _status.State.EventId.Cyclic, Converter={local:TcoOmnicore_v_1_x_xEventsDescriptionConverter}}"></TextBlock>
 
+
+        <!-- Zones (button in the header) and the additional tasks are parts of the base view. -->
         <local:TcoAbbRoboticsBaseServiceView DataContext="{Binding }"></local:TcoAbbRoboticsBaseServiceView>
+
 
     </StackPanel>
 

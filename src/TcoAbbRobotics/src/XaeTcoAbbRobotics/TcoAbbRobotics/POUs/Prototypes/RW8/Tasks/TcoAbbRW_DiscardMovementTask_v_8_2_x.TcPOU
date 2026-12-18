@@ -1,0 +1,196 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="TcoAbbRW_DiscardMovementTask_v_8_2_x" Id="{540016a6-20e7-460e-adc3-fd92483f4985}" SpecialFunc="None">
+    <Declaration><![CDATA[(*~
+	<docu>
+		<summary>
+			Discards a movement the robot has not finished: stops the movement with a quick stop, stops the
+			program, then starts the program from main, so the interrupted movement can never be resumed.
+			Started by TcoAbbRW_v_8_2_x.ResetProgramPointerOnModeChange when the master mode changes while a movement
+			is unfinished, or by TcoAbbRW_v_8_2_x.DiscardMovement.
+		</summary>
+	</docu>
+~*)
+FUNCTION_BLOCK TcoAbbRW_DiscardMovementTask_v_8_2_x EXTENDS TcoAbbRWTask_v_8_2_x
+VAR_INPUT
+	// A stop task is active or StopMovementsWhen requests the stop: the program is not started meanwhile.
+	inStopIsActive : BOOL;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[
+IF Execute() THEN
+	_blink(inOnTime:=T#500MS,inOffTime:=T#500MS);
+	IF _progress = 0 THEN
+		IF CheckReferences() THEN
+			_progress := _progress + 1;
+		END_IF
+	END_IF
+
+	// A stop always wins: while the program is still stopped, the start is given up and waits in step 3.
+	IF inStopIsActive AND _progress >= 4 AND _progress <= 9 AND_THEN NOT inoStatus.State.CycleOn THEN
+		ReleaseStartCommands();
+		inoControl.ResetError := FALSE;
+		inoControl.ResetEmgStop := FALSE;
+		_writeAccessRequested := FALSE;
+		_pulseTimer(IN := FALSE);
+		_repeatTimer(IN := FALSE);
+		_progress := 3;
+	END_IF
+
+	// AX step 0: quick stop, waiting for MoveInactive to be on
+	IF _progress = 1 THEN
+		inoControl.QuickStop := TRUE;
+		_varInfo :=__VARINFO( inoStatus.State.MoveInactive);
+		THIS^.Messenger.OnCondition(_infoTimer.Q AND NOT inoStatus.State.MoveInactive).Warning(_sb.Clear().Append('<# Waiting for signal: #>').Append(_varInfo.Symbol).ToString());
+		IF inoStatus.State.MoveInactive THEN
+			_progress := _progress + 1;
+		END_IF
+	END_IF
+
+	// AX step 1: waiting for CycleOn to be off
+	IF _progress = 2 THEN
+		inoControl.StopProgram := TRUE;
+		_varInfo :=__VARINFO( inoStatus.State.CycleOn);
+		THIS^.Messenger.OnCondition(_infoTimer.Q AND inoStatus.State.CycleOn)
+			.Warning(_sb.Clear().Append('<# Waiting for signal: #>').Append(_varInfo.Symbol).Append('<# is OFF #>').ToString());
+		IF NOT inoStatus.State.CycleOn THEN
+			_progress := _progress + 1;
+		END_IF
+	END_IF
+
+	// AX step 2: waiting until no stop is active. The length of this wait is the application's,
+	// so the error time does not limit it.
+	IF _progress = 3 THEN
+		IF inStopIsActive THEN
+			THIS^.Messenger.OnCondition(_infoTimer.Q).Warning('<#Waiting for the stop to be released.#>');
+			_errorTimer(IN := FALSE);
+		ELSE
+			_progress := _progress + 1;
+		END_IF
+	END_IF
+
+	// AX steps 3..9: start at main. The program pointer leaves the interrupted movement.
+	ExecuteStartAtMain(4);
+
+	// AX step 10: done
+	DoneWhen(_progress = 11);
+	CallTimers(TRUE);
+	// An error that appears once the motors or the program are being started fails the task.
+	THIS^.ThrowWhen(_errorTimer.Q OR (_progress >= 8 AND_THEN inoStatus.State.Error));
+END_IF
+
+IF  THIS^.Error AND NOT _errorMessage.Pinned THEN
+	THIS^.Restore();
+END_IF]]></ST>
+    </Implementation>
+    <Method Name="FB_init" Id="{dd1875d7-4513-4321-a5f3-7f02f74af5e0}">
+      <Declaration><![CDATA[METHOD PUBLIC FB_init : BOOL
+VAR_INPUT
+    bInitRetains : BOOL; // if TRUE, the retain variables are initialized (warm start / cold start)
+    bInCopyCode : BOOL; // if TRUE, the instance afterwards gets moved into the copy code (online change)
+  	ParentObject : ITcoObject;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="OnAbort" Id="{5b7892fe-77b6-451c-b09f-f8b0f1ee39cf}">
+      <Declaration><![CDATA[(*~
+	<docu>
+		<summary>
+			Executes when task is aborted.
+		</summary>
+	</docu>
+~*)
+METHOD PROTECTED OnAbort
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF  __ISVALIDREF(inoStatus) THEN   THIS^.inoStatus.ActionDescription := '<#Discarding the unfinished movement was aborted, while not yet completed!#>';END_IF;
+Cleanup();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="OnDone" Id="{46635fb2-3b16-4f1b-afaa-38375c29f9f8}">
+      <Declaration><![CDATA[(*~
+	<docu>
+		<summary>
+			Executes when task reaches the ```Done``` state .
+		</summary>
+	</docu>
+~*)
+METHOD PROTECTED OnDone
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF  __ISVALIDREF(inoStatus) THEN  THIS^.inoStatus.ActionDescription := '<#Unfinished movement was discarded successfully.#>';END_IF;
+Cleanup();
+_progress:=0;
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="OnError" Id="{5f068a7e-0531-44a6-baab-da6c4dd40552}">
+      <Declaration><![CDATA[(*~
+	<docu>
+		<summary>
+			Executes when task reaches the ```Error``` state.
+			<para>
+				Do not confuse with <see cref="PlcDocu.TcoCore.TcoTask.WhileError()"/>, that is called cyclically until '''Error''' state is left.
+			</para>
+		</summary>
+	</docu>
+~*)
+METHOD PROTECTED OnError
+
+VAR
+	description: STRING;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[description:= '<#Discarding the unfinished movement finished with error.#>';
+IF  __ISVALIDREF(inoStatus) THEN   THIS^.inoStatus.ActionDescription := description; END_IF;
+Cleanup();
+THIS^._errorMessage.Error(_sb.Clear().Append(description).Append(' To restore acknowledge this alarm.').ToString()).Pin();]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="OnStart" Id="{eb78c48a-fd22-4bb7-bb5f-bae8c13bfb36}">
+      <Declaration><![CDATA[METHOD PROTECTED OnStart
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF  __ISVALIDREF(inoStatus) THEN  THIS^.inoStatus.ActionDescription := '<#Discarding the unfinished movement started.#>'; END_IF;
+Activate();
+ReleaseStartCommands();
+// The aborted movement task leaves its action number set: the restarted program must not see it.
+IF __ISVALIDREF(inoControl) THEN
+	inoControl.ActionNo := 255;
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="ReleaseCommands" Id="{bf30ba6f-7148-4364-bc4c-a05cbc91e36a}">
+      <Declaration><![CDATA[METHOD PROTECTED ReleaseCommands
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[ReleaseStopCommands();
+ReleaseStartCommands();
+inoControl.ResetError := FALSE;
+inoControl.ResetEmgStop := FALSE;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Restore" Id="{6387daf2-2a77-45db-80f7-19a70cd2e8dc}">
+      <Declaration><![CDATA[(*~
+	<docu>
+		<summary>
+			Restores this instance to the Ready state. Can be called explicitly or from within one of the restore mechanisms.
+			<para>
+				See also <see cref="PlcDocu.TcoCore.TcoTask.AutoRestorable()"/>
+			</para>
+		</summary>
+	</docu>
+~*)
+METHOD Restore : ITcoRestorable]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[SUPER^.Restore();
+]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

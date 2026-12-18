@@ -489,9 +489,6 @@
   <data name="___Remote_access__" xml:space="preserve">
     <value>Vzdálený přístup</value>
   </data>
-  <data name="___Reset_state__" xml:space="preserve">
-    <value>Stav resetu</value>
-  </data>
   <data name="___In_area_1__" xml:space="preserve">
     <value>V oblasti 1</value>
   </data>
@@ -588,10 +585,52 @@
   <data name="___Waiting_for_safety_circuit_to_be_closed____" xml:space="preserve">
     <value>Čekání na uzavření bezpečnostního obvodu! </value>
   </data>
-  <data name="___Safety_reset_is_required_on_the_robot_controller____" xml:space="preserve">
-    <value>Na řídicím systému robota je nutný bezpečnostní reset! </value>
-  </data>
   <data name="___Waiting_for_write_access_to_be_released____" xml:space="preserve">
     <value>Čekání na uvolnění práva zápisu! </value>
+  </data>
+  <data name="___Waiting_for_the_stop_to_be_released___" xml:space="preserve">
+    <value>Čekání na uvolnění zastavení.</value>
+  </data>
+  <data name="___Discarding_the_unfinished_movement_was_aborted__while_not_yet_completed___" xml:space="preserve">
+    <value>Zrušení nedokončeného pohybu bylo přerušeno před dokončením!</value>
+  </data>
+  <data name="___Unfinished_movement_was_discarded_successfully___" xml:space="preserve">
+    <value>Nedokončený pohyb byl úspěšně zrušen.</value>
+  </data>
+  <data name="___Discarding_the_unfinished_movement_finished_with_error___" xml:space="preserve">
+    <value>Zrušení nedokončeného pohybu skončilo chybou.</value>
+  </data>
+  <data name="___Discarding_the_unfinished_movement_started___" xml:space="preserve">
+    <value>Zrušení nedokončeného pohybu spuštěno.</value>
+  </data>
+  <data name="___Reset_all_outputs_was_aborted__while_not_yet_completed___" xml:space="preserve">
+    <value>Reset všech výstupů byl přerušen před dokončením!</value>
+  </data>
+  <data name="___Reset_all_outputs_was_completed_successfully___" xml:space="preserve">
+    <value>Reset všech výstupů byl úspěšně dokončen.</value>
+  </data>
+  <data name="___Reset_all_outputs_finished_with_error___" xml:space="preserve">
+    <value>Reset všech výstupů skončil chybou.</value>
+  </data>
+  <data name="___Reset_all_outputs_started___" xml:space="preserve">
+    <value>Reset všech výstupů spuštěn.</value>
+  </data>
+  <data name="___Discard_unfinished_movement__" xml:space="preserve">
+    <value>Zrušit nedokončený pohyb</value>
+  </data>
+  <data name="___Reset_all_outputs__" xml:space="preserve">
+    <value>Reset všech výstupů</value>
+  </data>
+  <data name="___The_robot_is_in_a_zone_that_is_not_allowed__Zone____" xml:space="preserve">
+    <value>Robot je v zóně, která není povolena! Zóna: </value>
+  </data>
+  <data name="___The_application_requests_a_stop_of_the_movements___" xml:space="preserve">
+    <value>Aplikace požaduje zastavení pohybů.</value>
+  </data>
+  <data name="___Zone_entry_allowed__" xml:space="preserve">
+    <value>Vstup do zóny povolen</value>
+  </data>
+  <data name="___Free_zones__" xml:space="preserve">
+    <value>Volné zóny</value>
   </data>
 </root>

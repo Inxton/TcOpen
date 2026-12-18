@@ -14,7 +14,8 @@
     <Grid>
         <TabControl>
             <TabItem Header="Robot IRC5">
-                <Grid>
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                    <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition/>
                         <!--<RowDefinition/>-->
@@ -23,10 +24,12 @@
                     <vortex:RenderableContentControl Grid.Row="0" DataContext="{Binding MAIN._wpfContext._robot1}" PresentationType="Service"/>
                     <!--<vortex:RenderableContentControl Grid.Row="1" DataContext="{Binding MAIN._wpfContext._robot2}" PresentationType="Service"/>-->
              
-                </Grid>     
+                    </Grid>
+                </ScrollViewer>
             </TabItem>
             <TabItem Header="Robot Omnicore">
-                <Grid>
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                    <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition/>
                         <!--<RowDefinition/>-->
@@ -35,31 +38,58 @@
                     <vortex:RenderableContentControl Grid.Row="0" DataContext="{Binding MAIN._wpfContext._robot2}" PresentationType="Service"/>
                     <!--<vortex:RenderableContentControl Grid.Row="1" DataContext="{Binding MAIN._wpfContext._robot2}" PresentationType="Service"/>-->
 
-                </Grid>
+                    </Grid>
+                </ScrollViewer>
             </TabItem>
             <TabItem Header="Robot RW8">
-                <Grid>
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                    <Grid>
                     <vortex:RenderableContentControl DataContext="{Binding MAIN._wpfContext._robot3}" PresentationType="Service"/>
-                </Grid>
+                    </Grid>
+                </ScrollViewer>
             </TabItem>
             <TabItem Header="SequenceTest Irc5 ">
-                <StackPanel Orientation="Vertical">
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Orientation="Vertical">
                     <vortex:RenderableContentControl DataContext="{Binding MAIN._wpfContext._sequence1Task}" PresentationType="Base"></vortex:RenderableContentControl>
                     <vortex:RenderableContentControl DataContext="{Binding MAIN._wpfContext._sequence1}" PresentationType="Base"></vortex:RenderableContentControl>
                     <vortex:RenderableContentControl DataContext="{Binding MAIN._wpfContext._observer}" PresentationType="Base"></vortex:RenderableContentControl>
                     <vortex:RenderableContentControl Grid.Row="0" DataContext="{Binding MAIN._wpfContext._robot1}" PresentationType="Service"/>
-                </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
             </TabItem>
             <TabItem Header="SequenceTest Omnicore ">
-                <StackPanel Orientation="Vertical">
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Orientation="Vertical">
                     <vortex:RenderableContentControl DataContext="{Binding MAIN._wpfContext._sequence2Task}" PresentationType="Base"></vortex:RenderableContentControl>
                     <vortex:RenderableContentControl DataContext="{Binding MAIN._wpfContext._sequence2}" PresentationType="Base"></vortex:RenderableContentControl>
                     <vortex:RenderableContentControl DataContext="{Binding MAIN._wpfContext._observer2}" PresentationType="Base"></vortex:RenderableContentControl>
                     <vortex:RenderableContentControl Grid.Row="0" DataContext="{Binding MAIN._wpfContext._robot2}" PresentationType="Service"/>
-                </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="SequenceTest RW8">
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Orientation="Vertical">
+                        <vortex:RenderableContentControl DataContext="{Binding MAIN._wpfContext._sequence3Task}" PresentationType="Base"></vortex:RenderableContentControl>
+                        <vortex:RenderableContentControl DataContext="{Binding MAIN._wpfContext._sequence3}" PresentationType="Base"></vortex:RenderableContentControl>
+                        <vortex:RenderableContentControl DataContext="{Binding MAIN._wpfContext._observer3}" PresentationType="Base"></vortex:RenderableContentControl>
+                        <!--  Signals of the application used by StopMovementsWhen, SetZoneEntryAllowed and ResetProgramPointerOnModeChange  -->
+                        <GroupBox Header="Application signals">
+                            <StackPanel Orientation="Vertical">
+                                <vortex:RenderableContentControl DataContext="{Binding MAIN._wpfContext._rw8DoorClosed}" PresentationType="Control"></vortex:RenderableContentControl>
+                                <vortex:RenderableContentControl DataContext="{Binding MAIN._wpfContext._rw8Zone1EntryAllowed}" PresentationType="Control"></vortex:RenderableContentControl>
+                                <vortex:RenderableContentControl DataContext="{Binding MAIN._wpfContext._rw8MasterMode}" PresentationType="Control"></vortex:RenderableContentControl>
+                            </StackPanel>
+                        </GroupBox>
+                        <vortex:RenderableContentControl DataContext="{Binding MAIN._wpfContext._robot3}" PresentationType="Service"/>
+                    </StackPanel>
+                </ScrollViewer>
             </TabItem>
             <TabItem Header="Diagnostic">
-                <vortex:RenderableContentControl DataContext="{Binding MAIN._wpfContext }" PresentationType="Diagnostics"/>
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                    <vortex:RenderableContentControl DataContext="{Binding MAIN._wpfContext }" PresentationType="Diagnostics"/>
+                </ScrollViewer>
 
             </TabItem>
         </TabControl>
