@@ -16,9 +16,9 @@
   $testTargetAmsId = ([System.Environment]::GetEnvironmentVariable('Tc3Target'))
   $testingStrength = 0
   # target frameworks for test suites that need no PLC (tier 1), always run on all of them.
-  # net8.0-windows must be listed next to net8.0: 'dotnet test -f net8.0' silently skips WPF-dependent test projects.
-  $plcFreeTestFrameworks = "net48;net8.0;net8.0-windows"
-  # target frameworks for PLC-connected test suites (tier 2); nightly sets "net48;net8.0;net8.0-windows"
+  # net10.0-windows must be listed next to net10.0: 'dotnet test -f net10.0' silently skips WPF-dependent test projects.
+  $plcFreeTestFrameworks = "net48;net10.0;net10.0-windows"
+  # target frameworks for PLC-connected test suites (tier 2); nightly sets "net48;net10.0;net10.0-windows"
   $plcTestFrameworks = "net48"
   $doesNeedVs = $true
   # starts VS for Vortex builder without UI (no IDE window); $false opens the IDE as before
